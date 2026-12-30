@@ -1,0 +1,109 @@
+/// Staying alive: armor, healing, thorns, and the two powers about defense, Shield and Heart Rush.
+namespace meadow
+
+/// Armor that halves damage. Twice as much leaves a third, three times a quarter: it always helps, but
+/// never blocks everything.
+pub const HALF_ARMOR: f32 = 100.0
+/// Armor that doubles thorns.
+pub const SHARP_ARMOR: f32 = 50.0
+/// Seconds before thorns can prick the same enemy again.
+pub const THORN_GAP: f32 = 0.4
+/// Share of max health lost per second while above the maximum, once a heart rush is over.
+pub const EXTRA_FADE: f32 = 0.05
+
+/// Armor right now, heart rush included.
+pub fn Game.armor(g: Game) -> f32 { g.stat(ARMOR) + (if g.rush > 0.0 { g.stat(RUSH_ARMOR) } else { 0.0 }) }
+
+/// The share of damage that gets through `armor`.
+pub fn let_through(armor: f32) -> f32 { HALF_ARMOR / (HALF_ARMOR + armor) }
+
+/// The highest health a heart can bring you to.
+pub fn Game.most_health(g: Game) -> f32 {
+    if g.owns(.Hearts) { g.stat(MAX_HEALTH) * (1.0 + g.stat(EXTRA_HEALTH)) } else { g.stat(MAX_HEALTH) }
+}
+
+/// Heals up to the maximum. HEALING makes all healing stronger. Health above the maximum stays as it is.
+pub fn Game.heal(mut g: Game, amount: f32) {
+    g.hp = std.f32.max(g.hp, std.f32.min(g.stat(MAX_HEALTH), g.hp + amount * g.stat(HEALING)))
+}
+
+/// Picks up a heart. With Heart Rush it can go past the maximum, and starts the rush over.
+pub fn eat_heart(mut g: Game) {
+    if !g.owns(.Hearts) { g.heal(HEART_HEAL); g.say(HEALED); return }
+    g.hp = std.f32.max(g.hp, std.f32.min(g.most_health(), g.hp + HEART_HEAL * g.stat(HEALING)))
+    g.rush = g.stat(RUSH_TIME)
+    g.say(RUSH)
+}
+
+/// Regeneration, the shield coming back, and extra health fading.
+pub fn mend(mut g: Game) {
+    let regen: f32 = g.stat(REGEN) * (if g.rush > 0.0 { 1.0 + g.stat(RUSH_REGEN) } else { 1.0 })
+    g.heal(regen * DT)
+    g.rush = std.f32.max(0.0, g.rush - DT)
+    let full: f32 = g.stat(MAX_HEALTH)
+    if g.rush == 0.0 && g.hp > full { g.hp = std.f32.max(full, g.hp - full * EXTRA_FADE * DT) }
+    if !g.owns(.Shield) || g.shields >= whole(g.stat(SHIELD_MAX)) { g.shield_in = g.stat(SHIELD_TIME); return }
+    // An upgrade shortens a wait that has already begun.
+    g.shield_in = std.f32.min(g.shield_in, g.stat(SHIELD_TIME)) - DT
+    if g.shield_in <= 0.0 {
+        g.shields += 1
+        g.shield_in = g.stat(SHIELD_TIME)
+        g.say(SHIELD_BACK)
+    }
+}
+
+/// The hero takes a hit, before the wave's bonus, armor and shield.
+pub fn hurt(mut g: Game, pain: f32) {
+    let px: f32 = g.x
+    let py: f32 = g.y
+    g.safe = g.stat(SAFE_TIME)
+    if g.owns(.Dagger) && roll(mut g) < g.stat(DODGE) {
+        g.dodged = 0.6
+        g.say(DODGED)
+    } else if g.shields > 0 {
+        g.shields -= 1
+        g.say(BLOCK)
+        burst(mut g, px, py, 14, Source.Shield.color())
+    } else {
+        g.hp = std.f32.max(0.0, g.hp - pain * menace(g.wave) * let_through(g.armor()))
+        g.shake = 0.2
+        burst(mut g, px, py, 10, 0xe8384f)
+        if g.hp > 0.0 { g.say(HURT) }
+    }
+    // Shove the crowd back for some breathing room.
+    let reach: f32 = 40.0 + 5.0 * g.stat(SIZE)
+    for i in 0..g.enemies.len() {
+        let e: Enemy = g.enemies[i]
+        let d: f32 = std.f32.max(length(e.x - px, e.y - py), 0.01)
+        if d < reach {
+            e.kx = (e.x - px) / d * 170.0 * e.kind.give()
+            e.ky = (e.y - py) / d * 170.0 * e.kind.give()
+            g.enemies[i] = e
+        }
+    }
+    if g.hp <= 0.0 {
+        enter(mut g, .Over)
+        g.say(FALL)
+        g.swing = 0.0
+        g.walking = false
+        g.shots = []
+        burst(mut g, px, py, 30, 0xe8384f)
+    }
+}
+
+/// Damage of one prick. Armor makes thorns sharper.
+pub fn Game.thorns(g: Game) -> f32 { g.stat(THORNS) * (1.0 + g.armor() / SHARP_ARMOR) }
+
+/// Everyone who touches you gets pricked, even while nothing can hurt you.
+pub fn prick(mut g: Game) {
+    let body: f32 = 5.0 * g.stat(SIZE)
+    for i in 0..g.enemies.len() {
+        let e: Enemy = g.enemies[i]
+        if e.thorn_in > 0.0 { g.enemies[i].thorn_in -= DT; continue }
+        if !g.can_hit(e) || length(e.x - g.x, e.y - g.y) >= e.kind.radius() + body { continue }
+        g.enemies[i].thorn_in = THORN_GAP
+        let (damage, crit) = roll_crit(mut g, g.thorns())
+        wound(mut g, i, damage, crit, .Always)
+        g.say(HIT)
+    }
+}

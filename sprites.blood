@@ -1,0 +1,428 @@
+/// Pixel art as text: one character per pixel, `.` is transparent, and `ink` maps the rest to colors.
+namespace meadow
+
+/// Sprite colors as 0xRRGGBB. `1`, `2` and `3` are the dark, main and light tones of a monster.
+pub fn ink(c: u8, kind: Kind) -> u32 {
+    match c {
+        'k' => 0x231f36
+        's' => 0xf2c49b
+        'h' => 0x8a4b2d
+        'r' => 0xd8344a
+        'b' => 0x3f72c9
+        'c' => 0x2c4f94
+        'n' => 0x6b4226
+        'd' => 0x4a2f22
+        'w' => 0xffffff
+        'y' => 0xf4c84a
+        'o' => 0xf0692e
+        'g' => 0x7fce3b
+        'G' => 0x4b9a2c
+        'z' => 0x6fc3ff
+        't' => 0x3fc4ae
+        'T' => 0xb4f5e8
+        'p' => 0xff8fa3
+        'e' => 0xf4e3a1
+        'a' => 0xffb27a
+        'A' => 0xe07a3c
+        'v' => 0xb9a5f5
+        'V' => 0x7d66c9
+        '1' => match kind { .Slime => 0x3f9a45, .Bat => 0x5b3d91, .Brute => 0xa3315f, .King => 0x2a5f9e }
+        '2' => match kind { .Slime => 0x6cc551, .Bat => 0x8359c0, .Brute => 0xd64d7f, .King => 0x4f9be0 }
+        '3' => match kind { .Slime => 0xc4f08a, .Bat => 0xb795ea, .Brute => 0xf7a1bd, .King => 0xb8e4ff }
+        _ => 0xff00ff
+    }
+}
+
+/// The hero's clothes and hair in the colors of a class. The knight wears what the art says.
+pub fn dress(c: u8, class: Source) -> Option<u32> {
+    match class {
+        .Bow => match c { 'h' => .Some(0x3a8044), 'r' => .Some(0xc98f3a), 'b' => .Some(0x5f9a4a), 'c' => .Some(0x3e6b34), _ => .None }
+        .Staff => match c { 'h' => .Some(0xd9d6e8), 'r' => .Some(0xf4c84a), 'b' => .Some(0x7d4fc2), 'c' => .Some(0x57358f), _ => .None }
+        .Dagger => match c { 'h' => .Some(0x3b3b54), 'r' => .Some(0xb02f45), 'b' => .Some(0x54546f), 'c' => .Some(0x33334a), _ => .None }
+        _ => .None
+    }
+}
+
+pub const HERO_W: i32 = 12
+
+/// The mage's hat; its last three rows lie over the hero's head.
+pub const HAT: str = """
+    ......kk....
+    ....kkVk....
+    ....kVVVk...
+    ...kVVVVk...
+    ...kyyyyk...
+    .kkVVVVVVkk.
+    kVVVVVVVVVVk
+    .kkkkkkkkkk.
+    """
+
+pub const HERO_DOWN: str = """
+    ....kkkk....
+    ...khhhhk...
+    ..khhhhhhk..
+    ..khhhhhhk..
+    ..khsssshk..
+    ..kskssksk..
+    ..kssssssk..
+    ...krrrrk...
+    ..kbbrbbbk..
+    .kcbbrbbbck.
+    .ksbbbbbbsk.
+    ..knnyynnk..
+    """
+
+pub const HERO_UP: str = """
+    ....kkkk....
+    ...khhhhk...
+    ..khhhhhhk..
+    ..khhhhhhk..
+    ..khhhhhhk..
+    ..khhhhhhk..
+    ..kshhhhsk..
+    ...krrrrk...
+    ..kbbbbbbk..
+    .kcbbbbbbck.
+    .ksbbbbbbsk.
+    ..knnnnnnk..
+    """
+
+pub const HERO_SIDE: str = """
+    ....kkkk....
+    ...khhhhk...
+    ..khhhhhhk..
+    ..khhhhhhk..
+    ..khhhhssk..
+    ..khhssksk..
+    ..khssssssk.
+    ..rrrrrrk...
+    .rkbbbbbk...
+    ...kbccbbk..
+    ...kbbssbk..
+    ...knnnyk...
+    """
+
+pub const LEGS_FRONT: [str; 3] = [
+    """
+    ..kcckkcck..
+    ..kddkkddk..
+    ..kkk..kkk..
+    """,
+    """
+    ..kcckkcck..
+    ..kddkkkk...
+    ..kkk.......
+    """,
+    """
+    ..kcckkcck..
+    ...kkkkddk..
+    .......kkk..
+    """,
+]
+
+pub const LEGS_SIDE: [str; 3] = [
+    """
+    ...kcccck...
+    ...kdddddk..
+    ...kkkkkk...
+    """,
+    """
+    ..kcckkcck..
+    ..kdk..kddk.
+    ..kk....kkk.
+    """,
+    """
+    ...kcccck...
+    ....kdddk...
+    ....kkkkk...
+    """,
+]
+
+pub const SLIME_W: i32 = 14
+
+pub const SLIME_TALL: str = """
+    .....kkkk.....
+    ...kk2222kk...
+    ..k22222222k..
+    .k2332222222k.
+    .k2322222222k.
+    .k22wk22wk22k.
+    .k22kk22kk22k.
+    k222222222222k
+    k111111111111k
+    .kkkkkkkkkkkk.
+    """
+
+pub const SLIME_FLAT: str = """
+    ....kkkkkk....
+    ..kk222222kk..
+    .k2332222222k.
+    k223222222222k
+    k222wk22wk222k
+    k222kk22kk222k
+    k111111111111k
+    .kkkkkkkkkkkk.
+    """
+
+pub const CROWN_W: i32 = 20
+
+pub const CROWN: str = """
+    ..kk.....kk.....kk..
+    .kyyk...kyyk...kyyk.
+    .kyyk...kyyk...kyyk.
+    ..kyyk.kyyyyk.kyyk..
+    ..kyyykyyyyyykyyyk..
+    ..kyyyyyyyyyyyyyyk..
+    ..kyyrryyrryyrryyk..
+    ..kyyrryyrryyrryyk..
+    ..kyyyyyyyyyyyyyyk..
+    ..kkkkkkkkkkkkkkkk..
+    """
+
+pub const FLAME_W: i32 = 11
+
+pub const FLAME: str = """
+    .....o.....
+    ....oo.....
+    ....ooo..o.
+    .o.oooo.oo.
+    .oooooooo..
+    .oooyyoooo.
+    ooooyyyooo.
+    oooyyyyyooo
+    ooyyywyyyoo
+    ooyywwwyyoo
+    .ooywwwyoo.
+    ..oooooooo.
+    """
+
+pub const DROP_W: i32 = 11
+
+pub const DROP: str = """
+    .....g.....
+    ....ggg....
+    ....ggg....
+    ...ggggg...
+    ..ggwgggg..
+    .ggwgggggg.
+    .ggwgggggg.
+    ggwggggGggg
+    gggggggGggg
+    .gggggGGgg.
+    .ggggGGggg.
+    ...ggggg...
+    """
+
+pub const SPARK_W: i32 = 11
+
+pub const SPARK: str = """
+    .....zzzzz.
+    ....zzzzz..
+    ...zzzzz...
+    ..zzwwz....
+    .zzwwzzzz..
+    zzwwwwwz...
+    ...zwwz....
+    ..zwwz.....
+    ..zwz......
+    .zwz.......
+    .zz........
+    .z.........
+    """
+
+pub const SHIELD_W: i32 = 11
+
+pub const SHIELD: str = """
+    ttttttttttt
+    tTTTTtttttt
+    tTTTTtttttt
+    tTTTTtttttt
+    tTTTTtttttt
+    ttttttTTTTt
+    ttttttTTTTt
+    .tttttTTTt.
+    .tttttTTTt.
+    ..ttttTTt..
+    ...tttTt...
+    .....t.....
+    """
+
+pub const BIG_HEART_W: i32 = 11
+
+pub const BIG_HEART: str = """
+    ...........
+    ..rrr.rrr..
+    .rpprrrrrr.
+    rpwprrrrrrr
+    rpprrrrrrrr
+    rrrrrrrrrrr
+    rrrrrrrrrrr
+    .rrrrrrrrr.
+    ..rrrrrrr..
+    ...rrrrr...
+    ....rrr....
+    .....r.....
+    """
+
+pub const ICON_W: i32 = 11
+
+pub const DASH_ICON: str = """
+    ...........
+    .ee...ee...
+    ..ee...ee..
+    ...ee...ee.
+    ....ee...ee
+    .....ee...e
+    .....ee...e
+    ....ee...ee
+    ...ee...ee.
+    ..ee...ee..
+    .ee...ee...
+    ...........
+    """
+
+pub const BLAST_ICON: str = """
+    ....AAA....
+    ..AA...AA..
+    .A.......A.
+    .A..aaa..A.
+    A..a...a..A
+    A.a..w..a.A
+    A.a.www.a.A
+    A.a..w..a.A
+    A..a...a..A
+    .A..aaa..A.
+    ..AA...AA..
+    ....AAA....
+    """
+
+pub const SLOW_ICON: str = """
+    VVVVVVVVVVV
+    .V.......V.
+    .V.vvvvv.V.
+    ..V.vvv.V..
+    ...V.v.V...
+    ....VvV....
+    ....VvV....
+    ...V.v.V...
+    ..V..v..V..
+    .V..vvv..V.
+    .V.vvvvv.V.
+    VVVVVVVVVVV
+    """
+
+pub const SWORD_ICON: str = """
+    .........ww
+    ........wzw
+    .......wzw.
+    ......wzw..
+    .....wzw...
+    .y..wzw....
+    .yywzw.....
+    ..yyw......
+    ..nyyy.....
+    .nn..yy....
+    nn.........
+    n..........
+    """
+
+pub const BOW_ICON: str = """
+    ..nnn......
+    ....nnn....
+    ..w...nn...
+    ..w....nn..
+    ..w....nn..
+    gwwwwwwwwwz
+    gwwwwwwwwwz
+    ..w....nn..
+    ..w....nn..
+    ..w...nn...
+    ....nnn....
+    ..nnn......
+    """
+
+pub const STAFF_ICON: str = """
+    ......vvvv.
+    .....vvwwvv
+    .....vwwvvv
+    .....vvvvvv
+    .....VvvvvV
+    .....nVVVV.
+    ....nn.....
+    ...nn......
+    ...n.......
+    ..nn.......
+    .nn........
+    nn.........
+    """
+
+pub const DAGGER_ICON: str = """
+    ...........
+    .........w.
+    ........ww.
+    .......wzw.
+    ......wzw..
+    ..r..wzw...
+    ..rrwzw....
+    ...rrw.....
+    ...nrrr....
+    ..nn..r....
+    .nn........
+    ...........
+    """
+
+pub const BAT_W: i32 = 16
+
+pub const BAT_UP: str = """
+    kk............kk
+    k1k..k....k..k1k
+    k11k.kk..kk.k11k
+    k111kk2222kk111k
+    .k111222222111k.
+    ..k112w22w211k..
+    ...kk222222kk...
+    .....kk33kk.....
+    .......kk.......
+    """
+
+pub const BAT_DOWN: str = """
+    .....k....k.....
+    .....kk..kk.....
+    ....kk2222kk....
+    ..kk12222221kk..
+    .k1112w22w2111k.
+    k111k222222k111k
+    k1kk.kk33kk.kk1k
+    kk.....kk.....kk
+    """
+
+pub const HEART_W: i32 = 7
+
+pub const HEART: str = """
+    .rr.rr.
+    rwrrrrr
+    rrrrrrr
+    .rrrrr.
+    ..rrr..
+    ...r...
+    """
+
+pub const DIE_W: i32 = 9
+
+pub const DIE: str = """
+    .kkkkkkk.
+    kwwwwwwwk
+    kwkwwwkwk
+    kwwwwwwwk
+    kwwwkwwwk
+    kwwwwwwwk
+    kwkwwwkwk
+    kwwwwwwwk
+    .kkkkkkk.
+    """
+
+/// Punctuation for the font below, in the same order as its last glyphs.
+pub const MARKS: str = "%+-./>!:"
+
+/// A 3x5 font: five rows per glyph, each a digit 0-7 whose bits are the three pixels. A-Z, 0-9, then `MARKS`.
+pub const FONT: str = "2575565656344436555674647746443455355755722271115255655444475775565555255526564425563656553421672222555575555255775552555522271247755572622771747717175571174717747577112275757757175124502720007000000211244421242220202020"

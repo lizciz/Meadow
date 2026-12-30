@@ -1,0 +1,110 @@
+/// The Slime King. He walks at you, crouches, then leaps to where you stood: get off the marked spot.
+/// Every landing brings more slimes, and every second time he returns he chains one more leap.
+namespace meadow
+
+pub const BOSS_EVERY: u32 = 5
+pub const CROUCH_TIME: f32 = 0.6
+pub const LEAP_TIME: f32 = 0.8
+/// How far from the landing spot it still hurts.
+pub const SLAM_RADIUS: f32 = 44.0
+pub const SLAM_DAMAGE: f32 = 28.0
+pub const SLAM_SHOW: f32 = 0.35
+priv const REST: f32 = 3.4
+
+@derive(Copy, Eq, Show)
+pub enum Act { Walk, Crouch, Leap }
+
+@derive(Copy)
+pub struct Boss {
+    pub came: bool = false
+    pub act: Act = .Walk
+    /// Seconds left of the current act.
+    pub left: f32 = 0.0
+    pub leaps: u32 = 0
+    pub from_x: f32 = 0.0
+    pub from_y: f32 = 0.0
+    /// Where he will land, or landed last.
+    pub to_x: f32 = 0.0
+    pub to_y: f32 = 0.0
+    /// Seconds left of showing the shockwave.
+    pub slam: f32 = 0.0
+}
+
+pub fn is_boss_wave(wave: u32) -> bool { wave % BOSS_EVERY == 0 }
+
+/// Leaps in a row: one for the first boss, two for the next two, and so on, up to four.
+pub fn leaps_in_a_row(wave: u32) -> u32 { std.num.clamp(1 + wave / (BOSS_EVERY * 2), 1, 4) }
+
+/// Whether anything can hit `e` now. Nothing reaches the king in mid-air.
+pub fn Game.can_hit(g: Game, e: Enemy) -> bool { e.hp > 0.0 && !(e.kind is .King && g.boss.act is .Leap) }
+
+/// How high the king is, 0..1.
+pub fn Boss.height(b: Boss) -> f32 {
+    if b.act is .Leap { std.f32.sin((1.0 - b.left / LEAP_TIME) * std.f32.PI) } else { 0.0 }
+}
+
+pub fn Game.king(g: Game) -> Option<u64> {
+    for i in 0..g.enemies.len() { if g.enemies[i].kind is .King { return .Some(i) } }
+    .None
+}
+
+pub fn bring_boss(mut g: Game) {
+    g.boss = Boss { came: true, left: REST }
+    let (x, y) = edge(mut g)
+    g.enemies.push(Enemy { kind: .King, x, y, hp: Kind.King.max_hp() * toughness(g.wave) })
+    g.say(ROAR)
+}
+
+pub fn run_boss(mut g: Game) {
+    g.boss.slam = std.f32.max(0.0, g.boss.slam - DT)
+    let .Some(i) = g.king() else { return }
+    g.boss.left -= DT * g.pace()
+    match g.boss.act {
+        .Walk => {
+            // He only winds up where you can see him.
+            let near: bool = length(g.enemies[i].x - g.x, g.enemies[i].y - g.y) < 150.0
+            if g.boss.left <= 0.0 && near {
+                g.boss.leaps = leaps_in_a_row(g.wave)
+                crouch(mut g)
+            }
+        }
+        .Crouch => if g.boss.left <= 0.0 {
+            g.boss.act = .Leap
+            g.boss.left = LEAP_TIME
+            g.boss.from_x = g.enemies[i].x
+            g.boss.from_y = g.enemies[i].y
+            g.boss.to_x = g.x
+            g.boss.to_y = g.y
+            g.say(LEAP)
+        }
+        .Leap => {
+            let done: f32 = std.f32.min(1.0, 1.0 - g.boss.left / LEAP_TIME)
+            g.enemies[i].x = g.boss.from_x + (g.boss.to_x - g.boss.from_x) * done
+            g.enemies[i].y = g.boss.from_y + (g.boss.to_y - g.boss.from_y) * done
+            if g.boss.left <= 0.0 { land(mut g) }
+        }
+    }
+}
+
+priv fn crouch(mut g: Game) {
+    g.boss.act = .Crouch
+    g.boss.left = CROUCH_TIME
+}
+
+priv fn land(mut g: Game) {
+    let x: f32 = g.boss.to_x
+    let y: f32 = g.boss.to_y
+    g.boss.slam = SLAM_SHOW
+    g.shake = 0.3
+    g.say(SLAM)
+    burst(mut g, x, y, 24, 0xb8e4ff)
+    for side in [-1.0f32, 1.0f32] {
+        if g.enemies.len() < MAX_ENEMIES {
+            let t: f32 = roll(mut g)
+            g.enemies.push(Enemy { kind: .Slime, x: x + side * 26.0, y: y + 8.0, kx: side * 200.0, hp: Kind.Slime.max_hp() * toughness(g.wave), t })
+        }
+    }
+    g.boss.leaps -= 1
+    if g.boss.leaps > 0 { crouch(mut g) } else { g.boss.act = .Walk; g.boss.left = REST }
+    if g.safe <= 0.0 && length(g.x - x, g.y - y) < SLAM_RADIUS { hurt(mut g, SLAM_DAMAGE) }
+}

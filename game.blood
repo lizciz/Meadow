@@ -1,0 +1,685 @@
+/// The simulation: pure state advanced one fixed 1/60 s tick at a time. No drawing, no clock, no I/O,
+/// so the whole game can run inside a test. The hero's numbers live in `stats.blood`, attacks in
+/// `weapons.blood`, and the between-wave choices in `menu.blood`.
+///
+/// The world is a flat plane measured in pixels. `render.blood` squashes `y` to fake the tilted camera.
+namespace meadow
+
+pub const DT: f32 = 0.016666668
+/// Half the visible world, in world units. Enemies spawn just outside it.
+pub const VIEW_W: f32 = 192.0
+pub const VIEW_H: f32 = 144.0
+
+// Bits of the `keys` argument to `Game.tick`.
+pub const KEY_UP: u32 = 1
+pub const KEY_DOWN: u32 = 2
+pub const KEY_LEFT: u32 = 4
+pub const KEY_RIGHT: u32 = 8
+/// Enter: pick the highlighted card, or start again.
+pub const KEY_OK: u32 = 16
+pub const KEY_REROLL: u32 = 32
+pub const KEY_SKIP: u32 = 64
+/// The mouse button, at the spot last given to `Game.point`.
+pub const KEY_CLICK: u32 = 128
+/// Space: use your ability. In menus it picks a card, like Enter.
+pub const KEY_ABILITY: u32 = 256
+
+pub const MAX_ENEMIES: u64 = 90
+pub const CELL: f32 = 60.0
+pub const HEART_HEAL: f32 = 20.0
+/// Share of max health restored when a wave is cleared.
+pub const WAVE_HEAL: f32 = 0.2
+pub const START_REROLLS: u32 = 5
+/// Chance that a kill drops an extra re-roll.
+pub const REROLL_CHANCE: f32 = 0.006
+/// Every this many waves, the sacrifice screen comes first.
+pub const SACRIFICE_EVERY: u32 = 3
+/// Quiet seconds between the last kill and the upgrade screen.
+pub const CLEAR_TIME: f32 = 1.3
+
+@derive(Copy, Eq, Show)
+pub enum Face { Down, Up, Left, Right }
+
+@derive(Copy, Eq, Show)
+pub enum Kind { Slime, Bat, Brute, King }
+
+@derive(Copy)
+pub struct Enemy {
+    pub kind: Kind
+    pub x: f32
+    pub y: f32
+    /// Knockback velocity, on top of walking.
+    pub kx: f32 = 0.0
+    pub ky: f32 = 0.0
+    pub hp: f32
+    /// Seconds left of the white hit flash.
+    pub flash: f32 = 0.0
+    /// Animation clock.
+    pub t: f32 = 0.0
+    /// Seconds of fire left, and until it bites again.
+    pub burn: f32 = 0.0
+    pub burn_in: f32 = 0.0
+    /// Stacks of poison, seconds until they wear off, and until they bite again.
+    pub poison: f32 = 0.0
+    pub poison_t: f32 = 0.0
+    pub poison_in: f32 = 0.0
+    /// Seconds until thorns can prick it again.
+    pub thorn_in: f32 = 0.0
+    /// Seconds left of standing stunned, and the last dash that hit it.
+    pub stun: f32 = 0.0
+    pub dashed: u16 = 0
+    /// Tells enemies apart for arrows, which must not hit one twice. 0 until the first arrow gets close.
+    pub id: u16 = 0
+}
+
+@derive(Copy)
+pub struct Spark {
+    pub x: f32
+    pub y: f32
+    pub z: f32
+    pub vx: f32
+    pub vy: f32
+    pub vz: f32
+    pub life: f32
+    pub color: u32
+}
+
+@derive(Copy, Eq, Show)
+pub enum Loot { Heart, Reroll }
+
+@derive(Copy)
+pub struct Pickup { pub loot: Loot, pub x: f32, pub y: f32, pub life: f32 }
+
+/// A damage number floating up from a hit.
+@derive(Copy)
+pub struct Pop { pub x: f32, pub y: f32, pub life: f32, pub amount: f32, pub crit: bool, pub source: Source = .Always }
+
+@derive(Copy, Eq, Show)
+pub enum Phase {
+    /// Before the first wave: choose a class, then an ability.
+    Class
+    Start
+    Fight
+    /// The wave is over; a moment to breathe.
+    Clear
+    /// A boss fell: choose an effect.
+    Gift
+    /// Optional: make one stat worse to choose two upgrades.
+    Sacrifice
+    Upgrade
+    Over
+}
+
+@derive(Copy, Eq, Show)
+pub enum PropKind { Tree, Rock, Bush, Flowers, Tuft }
+
+/// Scenery. `r` is its solid radius; 0 means you can walk through it.
+@derive(Copy)
+pub struct Prop { pub kind: PropKind, pub x: f32, pub y: f32, pub r: f32 }
+
+pub struct Game {
+    pub phase: Phase = .Class
+    pub stats: [f32; 77]
+    /// Your class, named by its weapon.
+    pub weapon: Source = .Sword
+    /// The ability chosen last time, as a position in `ABILITIES`.
+    pub last_ability: u64 = 0
+    /// Which of `EFFECTS` you have.
+    pub owned: [bool; 5] = [false; 5]
+    /// Hits the shield can still block, and seconds until it gets another.
+    pub shields: u32 = 0
+    pub shield_in: f32 = 0.0
+    /// Seconds of heart rush left.
+    pub rush: f32 = 0.0
+    /// The ability on the space bar, how often you can use it now, and seconds until the next use.
+    pub ability: Source = .Always
+    pub charges: u32 = 0
+    pub charge_in: f32 = 0.0
+    /// Seconds left of the current dash, its direction, and how many there have been.
+    pub dash: f32 = 0.0
+    pub dash_x: f32 = 0.0
+    pub dash_y: f32 = 0.0
+    pub dashes: u16 = 0
+    /// Seconds left of showing the last shockwave, and where it was.
+    pub blast: f32 = 0.0
+    pub blast_x: f32 = 0.0
+    pub blast_y: f32 = 0.0
+    /// Seconds left of slow time.
+    pub slow: f32 = 0.0
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+    pub hp: f32
+    pub face: Face = .Down
+    pub walking: bool = false
+    pub walk_t: f32 = 0.0
+    /// Seconds left of being untouchable, and of the screen shake.
+    pub safe: f32 = 0.0
+    pub shake: f32 = 0.0
+    /// Which way the weapon points, in radians, and the same as a unit vector.
+    pub aim: f32 = 1.5707964
+    pub aim_x: f32 = 0.0
+    pub aim_y: f32 = 1.0
+    /// Seconds left of showing the current attack, and which way it sweeps.
+    pub swing: f32 = 0.0
+    pub sweep: f32 = 1.0
+    pub cooldown: f32 = 0.0
+    /// The rogue's combo, seconds until it is lost, and seconds left of showing a dodge.
+    pub combo: u32 = 0
+    pub combo_t: f32 = 0.0
+    pub dodged: f32 = 0.0
+    pub enemies: Vec<Enemy> = []
+    /// Arrows and orbs in the air, and explosions being shown.
+    pub shots: Vec<Shot> = []
+    pub booms: Vec<Boom> = []
+    /// Enemies that have been given an `id`.
+    pub ids: u16 = 0
+    pub sparks: Vec<Spark> = []
+    pub pickups: Vec<Pickup> = []
+    pub pops: Vec<Pop> = []
+    pub bolts: Vec<Bolt> = []
+    pub flames: Vec<Flame> = []
+    /// Lightning bolts started this tick.
+    pub zaps: u32 = 0
+    pub boss: Boss = Boss {}
+    pub wave: u32 = 1
+    /// Enemies of this wave that have not appeared yet.
+    pub to_spawn: u32
+    pub spawn_in: f32 = 1.0
+    /// Seconds since the current phase began.
+    pub phase_t: f32 = 0.0
+    pub time: f32 = 0.0
+    pub score: u32 = 0
+    pub best: u32 = 0
+    pub rerolls: u32 = 5
+    pub offers: Vec<Offer> = []
+    /// Highlighted card, and how many upgrades may still be taken.
+    pub cursor: u64 = 0
+    pub picks: u32 = 0
+    pub mouse_x: i32 = -1
+    pub mouse_y: i32 = -1
+    /// Keys that were down last tick, so menus react once per press.
+    pub held: u32 = 0
+    /// Ticks since this run began, menus included.
+    pub ticks: u32 = 0
+    /// Sounds waiting to be played, and when each may play again (see `sound.blood`).
+    pub sounds: u64 = 0
+    pub quiet_until: [u32; 36] = [0; 36]
+    pub seed: u32
+    priv rng: u32
+}
+
+/// A new game, waiting for you to choose a class.
+pub fn Game.new(seed: u32) -> Game { fresh(seed, seed | 1, 0) }
+
+priv fn fresh(seed: u32, rng: u32, best: u32) -> Game {
+    let stats: [f32; 77] = [0.0; 77]
+    for i in 0..STAT_COUNT { stats[i] = STATS[i].base }
+    Game { stats, hp: stats[MAX_HEALTH], to_spawn: wave_size(1), rerolls: START_REROLLS, best, seed, rng }
+}
+
+pub fn Game.stat(g: Game, ix: u64) -> f32 { g.stats[ix] }
+
+pub fn Game.is_over(g: Game) -> bool { g.phase is .Over }
+
+pub fn Game.in_menu(g: Game) -> bool { g.phase is .Class | .Start | .Gift | .Sacrifice | .Upgrade }
+
+pub fn Kind.max_hp(k: Kind) -> f32 {
+    match k { .Slime => 20.0, .Bat => 10.0, .Brute => 60.0, .King => 300.0 }
+}
+
+/// Health lost when this touches you, before the wave's bonus.
+pub fn Kind.damage(k: Kind) -> f32 {
+    match k { .Slime => 20.0, .Bat => 15.0, .Brute => 35.0, .King => 28.0 }
+}
+
+pub fn Kind.speed(k: Kind) -> f32 {
+    match k { .Slime => 30.0, .Bat => 50.0, .Brute => 21.0, .King => 24.0 }
+}
+
+pub fn Kind.radius(k: Kind) -> f32 {
+    match k { .Slime => 7.0, .Bat => 6.0, .Brute => 13.0, .King => 20.0 }
+}
+
+/// How far knockback moves it, compared to a slime.
+pub fn Kind.give(k: Kind) -> f32 {
+    match k { .Slime => 1.0, .Bat => 1.0, .Brute => 0.45, .King => 0.06 }
+}
+
+pub fn Kind.points(k: Kind) -> u32 {
+    match k { .Slime => 1, .Bat => 2, .Brute => 5, .King => 50 }
+}
+
+// How waves get harder.
+
+/// How many enemies a wave has. A boss brings only half as many along.
+pub fn wave_size(wave: u32) -> u32 {
+    let n: u32 = std.num.min(150, 7 + wave * 4)
+    if is_boss_wave(wave) { n / 2 } else { n }
+}
+
+/// Seconds between spawns.
+pub fn spawn_gap(wave: u32) -> f32 { std.f32.max(0.1, 1.0 / (1.0 + (wave - 1).to_f32() * 0.17)) }
+
+/// Enemy health multiplier. It compounds, because upgrades do too.
+pub fn toughness(wave: u32) -> f32 { std.f32.pow(1.13, (wave - 1).to_f32()) }
+
+/// Enemy damage multiplier.
+pub fn menace(wave: u32) -> f32 { 1.0 + (wave - 1).to_f32() * 0.07 }
+
+/// Enemy speed multiplier.
+pub fn haste(wave: u32) -> f32 { std.f32.min(1.9, 1.0 + (wave - 1).to_f32() * 0.04) }
+
+pub fn length(x: f32, y: f32) -> f32 { std.f32.sqrt(x * x + y * y) }
+
+/// Mixes two grid coordinates and a seed into well-scattered bits.
+@overflow(wrap)
+pub fn hash2(x: i32, y: i32, seed: u32) -> u32 {
+    let h: u32 = seed ^ (x.to_u32() * 0x9e3779b1) ^ (y.to_u32() * 0x85ebca77)
+    h = (h ^ (h >> 15)) * 0x2c1b3c6d
+    h = (h ^ (h >> 12)) * 0x297a2d39
+    h ^ (h >> 15)
+}
+
+/// A xorshift step; returns a number in 0..1.
+@overflow(wrap)
+pub fn roll(mut g: Game) -> f32 {
+    let r: u32 = g.rng
+    r = r ^ (r << 13)
+    r = r ^ (r >> 17)
+    r = r ^ (r << 5)
+    g.rng = r
+    (r >> 8).to_f32() / 16777216.0
+}
+
+pub fn cell_of(v: f32) -> i32 { std.f32.floor(v / CELL).to_i32() }
+
+/// The scenery in one grid cell. It is computed from the seed, never stored, so the meadow is endless.
+pub fn prop_at(cx: i32, cy: i32, seed: u32) -> Option<Prop> {
+    let h: u32 = hash2(cx, cy, seed)
+    let x: f32 = (cx.to_f32() + 0.2 + ((h >> 8) & 255).to_f32() / 425.0) * CELL
+    let y: f32 = (cy.to_f32() + 0.2 + ((h >> 16) & 255).to_f32() / 425.0) * CELL
+    let pick: u32 = h & 127
+    // Keep the starting area free of anything solid.
+    let start: bool = cx >= -1 && cx <= 0 && cy >= -1 && cy <= 0
+    if pick < 14 && !start { return .Some(Prop { kind: .Tree, x, y, r: 7.0 }) }
+    if pick < 22 && !start { return .Some(Prop { kind: .Rock, x, y, r: 9.0 }) }
+    if pick < 32 { return .Some(Prop { kind: .Bush, x, y, r: 0.0 }) }
+    if pick < 62 { return .Some(Prop { kind: .Flowers, x, y, r: 0.0 }) }
+    if pick < 105 { return .Some(Prop { kind: .Tuft, x, y, r: 0.0 }) }
+    .None
+}
+
+/// Pushes a circle at (`x`, `y`) out of any solid scenery it overlaps.
+pub fn collide(x: f32, y: f32, r: f32, seed: u32) -> (f32, f32) {
+    let ox: f32 = x
+    let oy: f32 = y
+    let cx: i32 = cell_of(x)
+    let cy: i32 = cell_of(y)
+    for j in cy - 1..cy + 2 {
+        for i in cx - 1..cx + 2 {
+            if prop_at(i, j, seed) is .Some(p) {
+                let dx: f32 = ox - p.x
+                let dy: f32 = oy - p.y
+                let d: f32 = length(dx, dy)
+                let want: f32 = p.r + r
+                if p.r > 0.0 && d < want && d > 0.01 {
+                    ox = p.x + dx / d * want
+                    oy = p.y + dy / d * want
+                }
+            }
+        }
+    }
+    (ox, oy)
+}
+
+pub fn burst(mut g: Game, x: f32, y: f32, n: u64, color: u32) {
+    for _ in 0..n {
+        if g.sparks.len() >= 300 { return }
+        let vx: f32 = roll(mut g) * 120.0 - 60.0
+        let vy: f32 = roll(mut g) * 120.0 - 60.0
+        let vz: f32 = 40.0 + roll(mut g) * 70.0
+        let life: f32 = 0.3 + roll(mut g) * 0.35
+        g.sparks.push(Spark { x, y, z: 6.0, vx, vy, vz, life, color })
+    }
+}
+
+/// Tells the game where the mouse is, in screen pixels.
+pub fn Game.point(mut g: Game, x: i32, y: i32) {
+    // Only a mouse that actually moved takes the highlight, so it never fights the keyboard.
+    if x == g.mouse_x && y == g.mouse_y { return }
+    g.mouse_x = x
+    g.mouse_y = y
+    if g.in_menu() && card_under(g.card_count(), x, y) is .Some(i) {
+        if i != g.cursor { g.say(MOVE) }
+        g.cursor = i
+    }
+}
+
+/// Advances the game by one tick.
+pub fn Game.tick(mut g: Game, keys: u32) {
+    let pressed: u32 = keys & ~g.held
+    g.held = keys
+    g.phase_t += DT
+    g.ticks += 1
+    match g.phase {
+        .Class | .Start | .Gift | .Sacrifice | .Upgrade => {
+            // A short pause first, so a key you were already mashing can't choose for you.
+            if g.phase_t > 0.35 { menu_input(mut g, pressed) }
+            return
+        }
+        .Over => {
+            if pressed & (KEY_OK | KEY_CLICK) != 0 && g.phase_t > 0.6 {
+                // Carry the random state over so each run differs, but keep the same meadow.
+                let class: Source = g.weapon
+                let ability: u64 = g.last_ability
+                g = fresh(g.seed, g.rng, g.best)
+                g.held = keys
+                // The class and ability you just used are already highlighted.
+                g.last_ability = ability
+                for i in 0..CLASSES.len() { if CLASSES[i] == class { g.cursor = i } }
+                g.say(MOVE)
+                return
+            }
+            move_enemies(mut g)
+        }
+        .Fight => {
+            g.time += DT
+            move_player(mut g, keys)
+            run_ability(mut g, keys, pressed)
+            spawn(mut g)
+            attack(mut g)
+            run_shots(mut g)
+            suffer(mut g)
+            bury(mut g)
+            move_enemies(mut g)
+            run_boss(mut g)
+            if g.phase is .Fight { touch_enemies(mut g) }
+            // After the touch, so even an enemy that dies on your thorns gets its hit in first.
+            if g.phase is .Fight { prick(mut g); mend(mut g) }
+            if g.phase is .Fight { gather(mut g) }
+            if g.phase is .Fight && g.to_spawn == 0 && g.enemies.len() == 0
+                && (g.boss.came || !is_boss_wave(g.wave)) {
+                enter(mut g, .Clear)
+                g.say(WAVE_CLEAR)
+                let heal: f32 = g.stat(MAX_HEALTH) * WAVE_HEAL
+                g.heal(heal)
+            }
+        }
+        .Clear => {
+            move_player(mut g, keys)
+            run_ability(mut g, keys, pressed)
+            g.swing = std.f32.max(0.0, g.swing - DT)
+            run_shots(mut g)
+            g.safe = std.f32.max(0.0, g.safe - DT)
+            mend(mut g)
+            gather(mut g)
+            if g.phase_t > CLEAR_TIME && g.pickups.len() == 0 { open_menu(mut g) }
+        }
+    }
+    fade(mut g)
+}
+
+pub fn enter(mut g: Game, phase: Phase) {
+    g.phase = phase
+    g.phase_t = 0.0
+}
+
+pub fn next_wave(mut g: Game) {
+    g.wave += 1
+    g.to_spawn = wave_size(g.wave)
+    g.spawn_in = 0.8
+    g.boss = Boss {}
+    g.offers = []
+    enter(mut g, .Fight)
+    g.say(WAVE_START)
+}
+
+/// Where the held keys point; (0, 0) if nowhere.
+pub fn walk_dir(keys: u32) -> (f32, f32) {
+    let dx: f32 = 0.0
+    let dy: f32 = 0.0
+    if keys & KEY_LEFT != 0 { dx -= 1.0 }
+    if keys & KEY_RIGHT != 0 { dx += 1.0 }
+    if keys & KEY_UP != 0 { dy -= 1.0 }
+    if keys & KEY_DOWN != 0 { dy += 1.0 }
+    (dx, dy)
+}
+
+pub fn Face.dir(f: Face) -> (f32, f32) {
+    match f { .Down => (0.0, 1.0), .Up => (0.0, -1.0), .Left => (-1.0, 0.0), .Right => (1.0, 0.0) }
+}
+
+priv fn move_player(mut g: Game, keys: u32) {
+    // A dash moves you by itself.
+    if g.dash > 0.0 { return }
+    let (dx, dy): (f32, f32) = walk_dir(keys)
+    let d: f32 = length(dx, dy)
+    g.walking = d > 0.0
+    if !g.walking { g.walk_t = 0.0; return }
+    g.walk_t += DT
+    if dx < 0.0 { g.face = .Left }
+    if dx > 0.0 { g.face = .Right }
+    if dx == 0.0 { g.face = if dy < 0.0 { .Up } else { .Down } }
+    // Dividing by the length keeps diagonals the same speed as straight lines.
+    let step: f32 = g.stat(MOVE_SPEED) * DT / d
+    let (x, y) = collide(g.x + dx * step, g.y + dy * step, 5.0, g.seed)
+    g.x = x
+    g.y = y
+}
+
+/// A random point on the rectangle just outside the view.
+pub fn edge(mut g: Game) -> (f32, f32) {
+    let side: f32 = roll(mut g)
+    let along: f32 = roll(mut g) * 2.0 - 1.0
+    let mx: f32 = VIEW_W + 16.0
+    let my: f32 = VIEW_H + 24.0
+    let (ox, oy): (f32, f32) = if side < 0.3 { (0.0 - mx, along * my) }
+        else if side < 0.6 { (mx, along * my) }
+        else if side < 0.8 { (along * mx, 0.0 - my) }
+        else { (along * mx, my) }
+    (g.x + ox, g.y + oy)
+}
+
+priv fn spawn(mut g: Game) {
+    if is_boss_wave(g.wave) && !g.boss.came && g.phase_t > 0.8 { bring_boss(mut g) }
+    g.spawn_in -= DT
+    if g.spawn_in > 0.0 || g.to_spawn == 0 || g.enemies.len() >= MAX_ENEMIES { return }
+    g.spawn_in = spawn_gap(g.wave)
+    g.to_spawn -= 1
+    let (x, y) = edge(mut g)
+    let what: f32 = roll(mut g)
+    let w: f32 = g.wave.to_f32()
+    let brutes: f32 = if g.wave < 4 { 0.0 } else { std.f32.min(0.25, w * 0.015) }
+    let bats: f32 = if g.wave < 2 { 0.0 } else { 0.28 }
+    let kind: Kind = if what < brutes { .Brute } else if what < brutes + bats { .Bat } else { .Slime }
+    let t: f32 = roll(mut g)
+    g.enemies.push(Enemy { kind, x, y, hp: kind.max_hp() * toughness(g.wave), t })
+}
+
+/// Takes health from enemy `i` and shows the number. The dead stay in place until `bury`, so nobody's
+/// position in the list changes halfway through a swing or a lightning strike.
+pub fn wound(mut g: Game, i: u64, amount: f32, crit: bool, source: Source) {
+    let e: Enemy = g.enemies[i]
+    e.hp -= amount
+    // Fire and poison bite too often to flash white each time.
+    if source is .Always | .Lightning { e.flash = 0.12 }
+    g.enemies[i] = e
+    if g.pops.len() < 80 { g.pops.push(Pop { x: e.x, y: e.y, life: 0.6, amount, crit, source }) }
+}
+
+/// Removes everyone who died this tick.
+priv fn bury(mut g: Game) {
+    let i: u64 = 0
+    while i < g.enemies.len() {
+        let e: Enemy = g.enemies[i]
+        if e.hp > 0.0 { i += 1; continue }
+        let last: u64 = g.enemies.len() - 1
+        g.enemies[i] = g.enemies[last]
+        g.enemies.truncate(last)
+        leave_flame(mut g, e)
+        slain(mut g, e)
+    }
+}
+
+priv fn king_falls(mut g: Game, e: Enemy) {
+    g.say(KING_FALLS)
+    g.shake = 0.5
+    burst(mut g, e.x, e.y, 70, 0x4f9be0)
+    burst(mut g, e.x, e.y, 30, 0xf4c84a)
+    for side in [-14.0f32, 0.0f32, 14.0f32] {
+        g.pickups.push(Pickup { loot: .Heart, x: e.x + side, y: e.y, life: 30.0 })
+    }
+}
+
+priv fn slain(mut g: Game, e: Enemy) {
+    g.score += e.kind.points()
+    if g.score > g.best { g.best = g.score }
+    if e.kind is .King { king_falls(mut g, e); return }
+    let color: u32 = match e.kind { .Slime => 0x7ddc5a, .Bat => 0xa77be0, .Brute => 0xe8638c, .King => 0x4f9be0 }
+    burst(mut g, e.x, e.y, if e.kind is .Brute { 26 } else { 10 }, color)
+    g.say(if e.kind is .Brute { BIG_KILL } else { KILL })
+    let luck: f32 = g.stat(HEART_CHANCE)
+    // Brutes are worth the trouble.
+    if e.kind is .Brute { luck = luck * 5.0 }
+    if roll(mut g) < luck { g.pickups.push(Pickup { loot: .Heart, x: e.x, y: e.y, life: 14.0 }) }
+    if roll(mut g) < REROLL_CHANCE { g.pickups.push(Pickup { loot: .Reroll, x: e.x + 6.0, y: e.y, life: 60.0 }) }
+}
+
+priv fn move_enemies(mut g: Game) {
+    let n: u64 = g.enemies.len()
+    let over: bool = g.is_over()
+    for i in 0..n {
+        let e: Enemy = g.enemies[i]
+        let pace: f32 = if e.stun > 0.0 { 0.0 } else { g.pace() }
+        e.stun = std.f32.max(0.0, e.stun - DT)
+        e.t += DT * pace
+        e.flash = std.f32.max(0.0, e.flash - DT)
+        let dx: f32 = g.x - e.x
+        let dy: f32 = g.y - e.y
+        let d: f32 = std.f32.max(length(dx, dy), 0.01)
+        let speed: f32 = e.kind.speed() * haste(g.wave) * pace
+        // The king stands still to crouch, and `run_boss` moves him through the air.
+        if e.kind is .King && !(g.boss.act is .Walk) { g.enemies[i] = e; continue }
+        // Slimes hop: they only travel during the airborne half of their cycle.
+        if !(e.kind is .Bat) { speed = speed * (if hop(e) > 0.0 { 1.7 } else { 0.3 }) }
+        // Once the player is down, everyone wanders off.
+        if over { speed = 0.0 - speed * 0.6 }
+        let vx: f32 = dx / d * speed + e.kx
+        let vy: f32 = dy / d * speed + e.ky
+        if e.kind is .Bat {
+            // Bats weave from side to side on the way in.
+            let weave: f32 = std.f32.sin(e.t * 5.0) * 34.0 * pace
+            vx -= dy / d * weave
+            vy += dx / d * weave
+        }
+        e.kx = e.kx * 0.86
+        e.ky = e.ky * 0.86
+        // Shoulder other enemies aside so they form a crowd and not a stack.
+        for j in 0..n {
+            if j != i && !(e.kind is .King) {
+                let o: Enemy = g.enemies[j]
+                let sx: f32 = e.x - o.x
+                let sy: f32 = e.y - o.y
+                let gap: f32 = length(sx, sy)
+                let want: f32 = e.kind.radius() + o.kind.radius()
+                if gap < want && gap > 0.01 {
+                    vx += sx / gap * 26.0
+                    vy += sy / gap * 26.0
+                }
+            }
+        }
+        let nx: f32 = e.x + vx * DT
+        let ny: f32 = e.y + vy * DT
+        if e.kind is .Bat {
+            e.x = nx
+            e.y = ny
+        } else {
+            let (x, y) = collide(nx, ny, e.kind.radius() * 0.7, g.seed)
+            e.x = x
+            e.y = y
+        }
+        g.enemies[i] = e
+    }
+    // Anyone left far behind comes back at the edge of the view, so a wave never ends in a search.
+    if over { return }
+    for i in 0..g.enemies.len() {
+        if length(g.enemies[i].x - g.x, g.enemies[i].y - g.y) > 330.0 {
+            let (x, y) = edge(mut g)
+            g.enemies[i].x = x
+            g.enemies[i].y = y
+        }
+    }
+}
+
+/// How high a slime is in its hop, 0..1; 0 while it sits on the ground.
+pub fn hop(e: Enemy) -> f32 { std.f32.max(0.0, std.f32.sin(e.t * 6.0)) }
+
+priv fn touch_enemies(mut g: Game) {
+    g.safe = std.f32.max(0.0, g.safe - DT)
+    if g.safe > 0.0 { return }
+    let pain: f32 = 0.0
+    let body: f32 = 5.0 * g.stat(SIZE)
+    for e in g.enemies {
+        if g.can_hit(e) && length(e.x - g.x, e.y - g.y) < e.kind.radius() + body { pain = std.f32.max(pain, e.kind.damage()) }
+    }
+    if pain > 0.0 { hurt(mut g, pain) }
+}
+
+/// Pickups fly to the hero once in range. When a wave is cleared, all of them do.
+priv fn gather(mut g: Game) {
+    let all: bool = g.phase is .Clear
+    let reach: f32 = g.stat(PICKUP_RANGE)
+    let i: u64 = 0
+    while i < g.pickups.len() {
+        let p: Pickup = g.pickups[i]
+        p.life -= DT
+        let dx: f32 = g.x - p.x
+        let dy: f32 = g.y - p.y
+        let d: f32 = std.f32.max(length(dx, dy), 0.01)
+        // Leave hearts lying around until they are needed. With Heart Rush they always are.
+        let wanted: bool = !(p.loot is .Heart) || g.owns(.Hearts) || g.hp < g.stat(MAX_HEALTH)
+        let taken: bool = (all || wanted) && d < 10.0
+        if (all || (wanted && d < reach)) && !taken {
+            let step: f32 = std.f32.min(d, (if all { 520.0 } else { 220.0 + g.stat(MOVE_SPEED) }) * DT)
+            p.x += dx / d * step
+            p.y += dy / d * step
+        }
+        g.pickups[i] = p
+        if taken {
+            match p.loot {
+                .Heart => { eat_heart(mut g); burst(mut g, p.x, p.y, 8, 0xff8fa3) }
+                .Reroll => { g.rerolls += 1; g.say(FOUND_DIE); burst(mut g, p.x, p.y, 12, 0x8fd0ff) }
+            }
+        }
+        if taken || (p.life <= 0.0 && !all) {
+            let last: u64 = g.pickups.len() - 1
+            g.pickups[i] = g.pickups[last]
+            g.pickups.truncate(last)
+        } else {
+            i += 1
+        }
+    }
+}
+
+priv fn fade(mut g: Game) {
+    g.shake = std.f32.max(0.0, g.shake - DT)
+    g.dodged = std.f32.max(0.0, g.dodged - DT)
+    for i in 0..g.booms.len() { g.booms[i].life -= DT }
+    g.booms.retain { b => b.life > 0.0 }
+    for i in 0..g.pops.len() { g.pops[i].life -= DT }
+    for i in 0..g.bolts.len() { g.bolts[i].life -= DT }
+    for i in 0..g.flames.len() { g.flames[i].life -= DT }
+    g.flames.retain { f => f.life > 0.0 }
+    g.bolts.retain { b => b.life > 0.0 }
+    g.pops.retain { p => p.life > 0.0 }
+    for i in 0..g.sparks.len() {
+        let s: Spark = g.sparks[i]
+        s.life -= DT
+        s.x += s.vx * DT
+        s.y += s.vy * DT
+        s.z = std.f32.max(0.0, s.z + s.vz * DT)
+        s.vz -= 260.0 * DT
+        g.sparks[i] = s
+    }
+    g.sparks.retain { s => s.life > 0.0 }
+}

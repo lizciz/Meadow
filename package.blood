@@ -1,0 +1,9 @@
+/// A small 2.5D arena survival game, written in Blood and compiled to WebAssembly.
+Package {
+    name: "meadow"
+    entry: "meadow.root"
+    toolchain: "0.0.26"
+    caps: []
+    ffi: Ffi { symbols: ["meadow_*"] }
+    deps: [Dep { name: "audio.sfx", source: .Blood }]
+}

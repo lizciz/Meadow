@@ -1,0 +1,47 @@
+/// What the web page can call. The game lives behind an opaque handle; the page owns the pixels.
+namespace meadow
+
+@export("meadow_open")
+pub fn meadow_open(seed: u32) -> u64 { std.hot.box_new<Game>(Game.new(seed)) }
+
+/// Advances one 1/60 s tick. `keys` holds the `KEY_*` bits that are down.
+@export("meadow_tick")
+pub fn meadow_tick(handle: u64, keys: u32) {
+    let _ = std.hot.try_with_box_mut<Game, ()>(handle) { g => g.tick(keys) }
+}
+
+/// Reports the mouse position in game pixels.
+@export("meadow_point")
+pub fn meadow_point(handle: u64, x: i32, y: i32) {
+    let _ = std.hot.try_with_box_mut<Game, ()>(handle) { g => g.point(x, y) }
+}
+
+/// Draws into `px`, which must hold `W * H` pixels. Returns 1 if it drew.
+@export("meadow_draw")
+pub fn meadow_draw(handle: u64, mut px: [u32]) -> u32 {
+    if px.len() < (W * H).to_u64() { return 0 }
+    let .Some(g) = std.hot.try_box_take<Game>(handle) else { return 0 }
+    draw(g, mut px)
+    let _ = std.hot.try_box_put<Game>(handle, move g)
+    1
+}
+
+/// Takes the sounds caused since the last call, as bits.
+@export("meadow_sounds")
+pub fn meadow_sounds(handle: u64) -> u64 {
+    std.hot.try_with_box_mut<Game, u64>(handle) { g => g.take_sounds() } ?? 0
+}
+
+/// Writes sound `ix` into `out` as 48 kHz mono samples. Returns how many, or 0 past the last sound.
+@export("meadow_sound")
+pub fn meadow_sound(ix: u32, mut out: [f32]) -> u32 { render_sound(ix.to_u64(), mut out).to_u32() }
+
+/// Whether sound `ix` should vary a little in pitch.
+@export("meadow_varied")
+pub fn meadow_varied(ix: u32) -> u32 {
+    if ix.to_u64() < SOUND_COUNT && SOUNDS[ix.to_u64()].varied { 1 } else { 0 }
+}
+
+/// The build's entry point; the page never needs it.
+@export("meadow_root")
+pub fn root() -> u32 { (W * H).to_u32() }

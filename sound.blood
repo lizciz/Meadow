@@ -1,0 +1,359 @@
+/// Every sound effect, synthesised in code by Blood's `audio.sfx` package when the page starts, so
+/// there are no audio files. The game only notes which sounds a tick caused (`Game.say`); the page
+/// plays them. To change a sound, edit its lines in `perform`.
+namespace meadow
+
+pub const SAMPLE_RATE: u32 = 48000
+
+// Positions in `SOUNDS`, and bits in `Game.sounds`.
+pub const SWING: u64 = 0
+pub const HIT: u64 = 1
+pub const CRIT: u64 = 2
+pub const KILL: u64 = 3
+pub const BIG_KILL: u64 = 4
+pub const HURT: u64 = 5
+pub const HEALED: u64 = 6
+pub const FOUND_DIE: u64 = 7
+pub const WAVE_START: u64 = 8
+pub const WAVE_CLEAR: u64 = 9
+pub const MOVE: u64 = 10
+pub const PICK: u64 = 11
+pub const EPIC: u64 = 12
+pub const ROLL: u64 = 13
+pub const OFFERING: u64 = 14
+pub const DENIED: u64 = 15
+pub const FALL: u64 = 16
+pub const SIZZLE: u64 = 17
+pub const ZAP: u64 = 18
+pub const ROAR: u64 = 19
+pub const LEAP: u64 = 20
+pub const SLAM: u64 = 21
+pub const KING_FALLS: u64 = 22
+pub const GIFT: u64 = 23
+pub const BLOCK: u64 = 24
+pub const SHIELD_BACK: u64 = 25
+pub const RUSH: u64 = 26
+pub const DASH: u64 = 27
+pub const BLAST: u64 = 28
+pub const SLOW_DOWN: u64 = 29
+pub const READY: u64 = 30
+pub const SHOOT: u64 = 31
+pub const CAST: u64 = 32
+pub const BOOM: u64 = 33
+pub const STAB: u64 = 34
+pub const DODGED: u64 = 35
+/// At most 64, because they travel as the bits of one number.
+pub const SOUND_COUNT: u64 = 36
+
+@derive(Copy)
+pub struct Sound {
+    pub ms: u64
+    /// Loudest sample, 0..1. Often-heard sounds sit low.
+    pub peak: f32
+    /// Fewest ticks between two plays, so a very fast sword doesn't turn into a buzz.
+    pub gap: u32 = 0
+    /// Whether the page shifts the pitch a little each time, so repeats sound less mechanical.
+    pub varied: bool = false
+}
+
+pub const SOUNDS: [Sound; 36] = [
+    Sound { ms: 170, peak: 0.13, gap: 5, varied: true }
+    Sound { ms: 130, peak: 0.26, gap: 4, varied: true }
+    Sound { ms: 340, peak: 0.24, gap: 6, varied: true }
+    Sound { ms: 200, peak: 0.34, gap: 3, varied: true }
+    Sound { ms: 460, peak: 0.55, gap: 6, varied: true }
+    Sound { ms: 340, peak: 0.6, varied: true }
+    Sound { ms: 480, peak: 0.28, gap: 4 }
+    Sound { ms: 900, peak: 0.4 }
+    Sound { ms: 900, peak: 0.4 }
+    Sound { ms: 1300, peak: 0.36 }
+    Sound { ms: 60, peak: 0.16, gap: 2 }
+    Sound { ms: 420, peak: 0.36 }
+    Sound { ms: 1100, peak: 0.26 }
+    Sound { ms: 420, peak: 0.4 }
+    Sound { ms: 1300, peak: 0.5 }
+    Sound { ms: 150, peak: 0.3 }
+    Sound { ms: 1700, peak: 0.55 }
+    Sound { ms: 260, peak: 0.13, gap: 9, varied: true }
+    Sound { ms: 230, peak: 0.2, gap: 7, varied: true }
+    Sound { ms: 1200, peak: 0.6 }
+    Sound { ms: 500, peak: 0.32, varied: true }
+    Sound { ms: 600, peak: 0.65, varied: true }
+    Sound { ms: 1500, peak: 0.65 }
+    Sound { ms: 1500, peak: 0.42 }
+    Sound { ms: 480, peak: 0.42, varied: true }
+    Sound { ms: 450, peak: 0.2 }
+    Sound { ms: 650, peak: 0.32, gap: 4 }
+    Sound { ms: 260, peak: 0.3, varied: true }
+    Sound { ms: 700, peak: 0.6, varied: true }
+    Sound { ms: 1000, peak: 0.42 }
+    Sound { ms: 160, peak: 0.12 }
+    Sound { ms: 170, peak: 0.17, gap: 5, varied: true }
+    Sound { ms: 320, peak: 0.16, gap: 6, varied: true }
+    Sound { ms: 420, peak: 0.36, gap: 5, varied: true }
+    Sound { ms: 90, peak: 0.1, gap: 5, varied: true }
+    Sound { ms: 220, peak: 0.24, varied: true }
+]
+
+/// Notes that a sound should play now, unless it played a moment ago.
+pub fn Game.say(mut g: Game, ix: u64) {
+    if g.ticks < g.quiet_until[ix] { return }
+    g.quiet_until[ix] = g.ticks + SOUNDS[ix].gap
+    g.sounds = g.sounds | (1u64 << ix.to_u32())
+}
+
+/// The sounds since the last call, as bits.
+pub fn Game.take_sounds(mut g: Game) -> u64 {
+    let all: u64 = g.sounds
+    g.sounds = 0
+    all
+}
+
+/// Milliseconds as the nanoseconds the package counts in.
+priv fn ms(t: f64) -> u64 { (t * 1000000.0).to_u64() }
+
+// A D major scale, for the sounds with a tune.
+priv const D4: f64 = 293.66
+priv const A4: f64 = 440.0
+priv const D5: f64 = 587.33
+priv const E5: f64 = 659.26
+priv const FS5: f64 = 739.99
+priv const A5: f64 = 880.0
+priv const B5: f64 = 987.77
+priv const D6: f64 = 1174.66
+priv const FS6: f64 = 1479.98
+priv const A6: f64 = 1760.0
+
+/// Plays a sound's parts onto the track. Only their balance matters here: `render_sound` sets the
+/// final loudness. Arguments are mostly: start, pitch(es), length in ms, tone, pan, gain.
+priv fn perform(mut tr: audio.sfx.Track, ix: u64) {
+    match ix {
+        SWING => {
+            // Air, falling in pitch as the blade passes, with a faint steel edge.
+            tr.sweep(0, 160.0, 2600.0, 700.0, 1.1, 0.0, 0.0, 1.0)
+            tr.strike(ms(20.0), .Metal, 2300.0, 60.0, 0.5, 0.0, 0.03)
+        }
+        HIT => {
+            // Thumps alone vanish on laptop speakers, so most of this one is in the middle range.
+            tr.tap(0, 760.0, 0.35, 95.0, 0.4, 0.0, 0.7)
+            tr.strike(0, .Felt, 210.0, 90.0, 0.6, 0.0, 0.5)
+            tr.brush(0, 70.0, 1800.0, 0.0, 0.9)
+            tr.sub_lock(0, 200.0, 90.0, 90.0, 0.3)
+        }
+        CRIT => {
+            // Steel: notes that don't belong to one another, ringing together.
+            tr.strike(0, .Metal, 1320.0, 320.0, 0.9, 0.0, 1.0)
+            tr.chime(0, 1320.0, 330.0, 0.2, 0.0, 0.4)
+            tr.chime(0, 2130.0, 280.0, 0.2, 0.0, 0.35)
+            tr.chime(0, 3410.0, 200.0, 0.0, 0.0, 0.22)
+            tr.sub_lock(0, 260.0, 90.0, 120.0, 0.5)
+        }
+        KILL => {
+            // A wet little pop: a quick drop, then a bubble upwards.
+            tr.tap(0, 520.0, 0.25, 130.0, 0.3, 0.0, 0.9)
+            tr.glide_tone(ms(35.0), 120.0, 260.0, 780.0, 0.0, 0.0, 0.5)
+            tr.brush(0, 90.0, 1100.0, 0.0, 0.3)
+        }
+        BIG_KILL => {
+            tr.sub_lock(0, 170.0, 38.0, 420.0, 1.3)
+            tr.tap(0, 260.0, 0.25, 220.0, 0.4, 0.0, 0.7)
+            tr.brush(ms(10.0), 260.0, 700.0, 0.0, 0.5)
+            tr.glide_tone(ms(70.0), 200.0, 130.0, 420.0, 0.0, 0.0, 0.4)
+        }
+        HURT => {
+            tr.sub_lock(0, 210.0, 55.0, 220.0, 1.2)
+            tr.glide_tone(0, 280.0, 480.0, 170.0, 0.0, 0.0, 0.7)
+            tr.brush(0, 120.0, 900.0, 0.0, 0.5)
+        }
+        HEALED => {
+            tr.chime(0, A5, 240.0, 0.3, 0.0, 0.7)
+            tr.chime(ms(90.0), D6, 380.0, 0.3, 0.0, 0.8)
+        }
+        FOUND_DIE => {
+            tr.clack(0, 4, 150.0, 0.0, 0.5)
+            let notes: [f64; 4] = [D5, A5, D6, FS6]
+            for i in 0u64..4 { tr.chime(ms(110.0 + i.to_f64() * 75.0), notes[i], 480.0, 0.35, 0.0, 0.6) }
+        }
+        WAVE_START => {
+            // Two drum hits and a low call.
+            tr.sub_lock(0, 150.0, 58.0, 240.0, 1.0)
+            tr.sub_lock(ms(190.0), 170.0, 65.0, 340.0, 1.2)
+            tr.glide_tone(ms(190.0), 640.0, D4, A4, 0.0, 0.0, 0.5)
+            tr.glide_tone(ms(190.0), 640.0, D4 / 2.0, A4 / 2.0, 0.0, 0.0, 0.4)
+        }
+        WAVE_CLEAR => {
+            let notes: [f64; 4] = [D5, FS5, A5, D6]
+            for i in 0u64..4 {
+                let at: u64 = ms(i.to_f64() * 105.0)
+                let long: f64 = if i == 3 { 950.0 } else { 420.0 }
+                tr.chime(at, notes[i], long, 0.4, 0.0, 0.7)
+                tr.strike(at, .Wood, notes[i] / 2.0, 90.0, 0.6, 0.0, 0.3)
+            }
+            tr.chime(ms(315.0), FS5, 900.0, 0.2, 0.0, 0.35)
+        }
+        MOVE => tr.strike(0, .Wood, 620.0, 45.0, 0.6, 0.0, 1.0)
+        PICK => {
+            tr.strike(0, .Wood, 330.0, 90.0, 0.7, 0.0, 0.9)
+            tr.chime(ms(20.0), E5, 240.0, 0.3, 0.0, 0.5)
+            tr.chime(ms(85.0), B5, 330.0, 0.3, 0.0, 0.6)
+        }
+        EPIC => {
+            // A shimmer when a purple card turns up.
+            let notes: [f64; 5] = [A5, D6, FS6, A6, 2349.32]
+            for i in 0u64..5 { tr.chime(ms(60.0 + i.to_f64() * 48.0), notes[i], 700.0, 0.2, 0.0, 0.5) }
+            tr.sweep(0, 420.0, 2500.0, 7500.0, 1.4, 0.0, 0.0, 0.12)
+        }
+        ROLL => {
+            tr.clack(0, 9, 330.0, 0.0, 0.8)
+            tr.strike(ms(335.0), .Wood, 210.0, 80.0, 0.6, 0.0, 0.7)
+        }
+        OFFERING => {
+            // A dark minor bell with a sour note beside it.
+            tr.strike(0, .Bell, 146.83, 900.0, 0.6, 0.0, 0.6)
+            tr.chime(0, 146.83, 1250.0, 0.7, 0.0, 0.7)
+            tr.chime(0, 349.23, 1100.0, 0.3, 0.0, 0.4)
+            tr.chime(0, A4, 800.0, 0.3, 0.0, 0.25)
+            tr.chime(ms(260.0), 311.13, 1000.0, 0.3, 0.0, 0.4)
+            tr.sub_lock(0, 110.0, 45.0, 400.0, 0.5)
+        }
+        DENIED => {
+            tr.strike(0, .Felt, 150.0, 70.0, 0.4, 0.0, 1.0)
+            tr.strike(ms(75.0), .Felt, 125.0, 70.0, 0.4, 0.0, 1.0)
+        }
+        FALL => {
+            tr.sub_lock(0, 200.0, 36.0, 600.0, 1.3)
+            let notes: [f64; 4] = [A4, 349.23, D4, 220.0]
+            for i in 0u64..4 {
+                let long: f64 = if i == 3 { 900.0 } else { 420.0 }
+                tr.chime(ms(150.0 + i.to_f64() * 210.0), notes[i], long, 0.4, 0.0, 0.7)
+            }
+        }
+        SIZZLE => {
+            // A match being struck.
+            tr.sweep(0, 250.0, 1400.0, 5200.0, 0.8, 0.0, 0.0, 1.0)
+            tr.brush(0, 60.0, 3200.0, 0.0, 0.8)
+        }
+        ZAP => {
+            // A crack, then crackles that die out.
+            tr.brush(0, 45.0, 4200.0, 0.0, 1.0)
+            tr.glide_tone(0, 110.0, 2600.0, 320.0, 0.0, 0.0, 0.45)
+            tr.brush(ms(60.0), 30.0, 5200.0, 0.0, 0.7)
+            tr.brush(ms(105.0), 25.0, 3600.0, 0.0, 0.5)
+            tr.brush(ms(160.0), 40.0, 4800.0, 0.0, 0.3)
+        }
+        ROAR => {
+            // Two low voices a little out of tune, so they growl.
+            tr.glide_tone(0, 1100.0, 190.0, 82.0, 0.0, 0.0, 0.8)
+            tr.glide_tone(0, 1100.0, 203.0, 88.0, 0.0, 0.0, 0.8)
+            tr.glide_tone(ms(40.0), 900.0, 390.0, 165.0, 0.0, 0.0, 0.4)
+            tr.sweep(0, 900.0, 900.0, 300.0, 1.0, 0.0, 0.0, 0.6)
+            tr.sub_lock(0, 120.0, 45.0, 500.0, 0.8)
+        }
+        LEAP => {
+            tr.glide_tone(0, 380.0, 170.0, 620.0, 0.0, 0.0, 0.7)
+            tr.sweep(0, 480.0, 500.0, 2400.0, 1.0, 0.0, 0.0, 0.7)
+        }
+        SLAM => {
+            tr.sub_lock(0, 180.0, 36.0, 520.0, 1.3)
+            tr.tap(0, 330.0, 0.25, 200.0, 0.6, 0.0, 0.9)
+            tr.brush(0, 320.0, 600.0, 0.0, 1.2)
+        }
+        KING_FALLS => {
+            tr.sub_lock(0, 170.0, 32.0, 900.0, 1.2)
+            tr.glide_tone(0, 700.0, 520.0, 90.0, 0.0, 0.0, 0.8)
+            tr.brush(0, 500.0, 700.0, 0.0, 1.0)
+            let notes: [f64; 3] = [D5, A5, D6]
+            for i in 0u64..3 { tr.chime(ms(520.0 + i.to_f64() * 110.0), notes[i], 750.0, 0.3, 0.0, 0.5) }
+        }
+        GIFT => {
+            // Power taken: a rising sweep into a wide open chord.
+            tr.sweep(0, 450.0, 400.0, 4500.0, 1.2, 0.0, 0.0, 0.5)
+            let notes: [f64; 5] = [D4, A4, D5, FS5, A5]
+            for i in 0u64..5 { tr.chime(ms(330.0 + i.to_f64() * 25.0), notes[i], 1100.0, 0.4, 0.0, 0.5) }
+            tr.sub_lock(ms(330.0), 150.0, 60.0, 400.0, 0.7)
+        }
+        BLOCK => {
+            // A hit on glass that holds.
+            tr.strike(0, .Glass, 620.0, 380.0, 0.8, 0.0, 1.0)
+            tr.chime(0, 620.0, 420.0, 0.4, 0.0, 0.5)
+            tr.chime(0, 1440.0, 260.0, 0.2, 0.0, 0.25)
+            tr.sub_lock(0, 200.0, 90.0, 120.0, 0.4)
+        }
+        SHIELD_BACK => {
+            tr.glide_tone(0, 260.0, 440.0, 880.0, 0.0, 0.0, 0.6)
+            tr.chime(ms(170.0), A5, 270.0, 0.3, 0.0, 0.5)
+        }
+        RUSH => {
+            // The heart's two notes, then one more, over a quick heartbeat.
+            tr.chime(0, A5, 240.0, 0.3, 0.0, 0.6)
+            tr.chime(ms(80.0), D6, 260.0, 0.3, 0.0, 0.6)
+            tr.chime(ms(160.0), FS6, 460.0, 0.3, 0.0, 0.7)
+            tr.sub_lock(0, 140.0, 60.0, 110.0, 0.5)
+            tr.sub_lock(ms(160.0), 150.0, 60.0, 130.0, 0.6)
+        }
+        DASH => {
+            tr.sweep(0, 240.0, 700.0, 4200.0, 0.9, 0.0, 0.0, 1.0)
+            tr.glide_tone(0, 170.0, 240.0, 620.0, 0.0, 0.0, 0.25)
+        }
+        BLAST => {
+            tr.sub_lock(0, 210.0, 40.0, 480.0, 1.1)
+            tr.tap(0, 420.0, 0.2, 240.0, 0.7, 0.0, 0.8)
+            tr.sweep(ms(10.0), 520.0, 3200.0, 300.0, 0.8, 0.0, 0.0, 0.9)
+        }
+        SLOW_DOWN => {
+            // A record coming to a halt, with a low hum under it.
+            tr.glide_tone(0, 800.0, 880.0, 147.0, 0.0, 0.0, 0.6)
+            tr.glide_tone(0, 800.0, 1320.0, 220.0, 0.0, 0.0, 0.3)
+            tr.chime(ms(120.0), 220.0, 850.0, 0.5, 0.0, 0.5)
+        }
+        READY => tr.chime(0, D6, 150.0, 0.2, 0.0, 1.0)
+        SHOOT => {
+            // The string snaps, and the arrow is off.
+            tr.tap(0, 430.0, 0.3, 70.0, 0.5, 0.0, 0.8)
+            tr.strike(0, .Wood, 520.0, 60.0, 0.6, 0.0, 0.5)
+            tr.sweep(ms(8.0), 130.0, 1800.0, 4200.0, 0.9, 0.0, 0.0, 0.6)
+        }
+        CAST => {
+            tr.glide_tone(0, 280.0, 330.0, 660.0, 0.0, 0.0, 0.6)
+            tr.glide_tone(0, 280.0, 495.0, 990.0, 0.0, 0.0, 0.25)
+            tr.sweep(0, 260.0, 900.0, 2600.0, 1.0, 0.0, 0.0, 0.35)
+        }
+        BOOM => {
+            tr.sub_lock(0, 190.0, 48.0, 300.0, 1.0)
+            tr.tap(0, 380.0, 0.25, 150.0, 0.6, 0.0, 0.7)
+            tr.brush(0, 240.0, 900.0, 0.0, 1.0)
+        }
+        STAB => {
+            tr.sweep(0, 75.0, 3400.0, 1500.0, 1.0, 0.0, 0.0, 1.0)
+            tr.strike(0, .Metal, 2900.0, 35.0, 0.4, 0.0, 0.04)
+        }
+        DODGED => {
+            // Cloth and air, up and away.
+            tr.sweep(0, 200.0, 900.0, 3600.0, 1.0, 0.0, 0.0, 1.0)
+            tr.glide_tone(ms(20.0), 150.0, 420.0, 840.0, 0.0, 0.0, 0.25)
+        }
+        _ => ()
+    }
+}
+
+/// How many samples sound `ix` lasts.
+pub fn sound_len(ix: u64) -> u64 { SOUNDS[ix].ms * SAMPLE_RATE.to_u64() / 1000 }
+
+/// Writes sound `ix` into `out` as mono samples in -1..1, and returns how many there are.
+pub fn render_sound(ix: u64, mut out: [f32]) -> u64 {
+    if ix >= SOUND_COUNT || out.len() < sound_len(ix) { return 0 }
+    let n: u64 = sound_len(ix)
+    let tr = audio.sfx.Track.new(ms(SOUNDS[ix].ms.to_f64()), SAMPLE_RATE)
+    perform(mut tr, ix)
+    let top: f32 = 0.00001
+    for i in 0..n {
+        out[i] = (tr.samples[i * 2] + tr.samples[i * 2 + 1]) * 0.5
+        top = std.f32.max(top, std.f32.abs(out[i]))
+    }
+    // Fade the last 10 ms, so a tail that is cut short never clicks.
+    let tail: f32 = SAMPLE_RATE.to_f32() * 0.01
+    for i in 0..n {
+        out[i] = out[i] / top * SOUNDS[ix].peak * std.f32.min(1.0, (n - 1 - i).to_f32() / tail)
+    }
+    n
+}

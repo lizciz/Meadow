@@ -1,0 +1,222 @@
+/// The powers bosses hand out, and how burn, poison and lightning work (see `defense.blood` for the
+/// other two). Their numbers are ordinary stats in
+/// `stats.blood`, which join the upgrade cards once you own the power.
+///
+/// - Burn never stacks, but it spreads: to enemies close by, and through flames left where one died.
+/// - Poison stacks and never spreads. Only your own hits add it, and it wears off quickly.
+/// - Lightning strikes at once and jumps. It is the only one that borrows damage from your weapon.
+///
+/// All three can crit.
+namespace meadow
+
+pub const EFFECTS: [Source; 5] = [.Burn, .Poison, .Lightning, .Shield, .Hearts]
+/// Most lightning bolts started in one tick, so absurd builds stay playable.
+pub const MAX_ZAPS: u32 = 40
+/// Keeps absurd builds from running out of numbers.
+pub const MOST_DAMAGE: f32 = 1000000000000.0
+/// How close, edge to edge, fire can jump from one enemy to another.
+pub const SPREAD_GAP: f32 = 16.0
+pub const FLAME_RADIUS: f32 = 8.0
+pub const MAX_FLAMES: u64 = 80
+pub const BOLT_TIME: f32 = 0.16
+
+pub fn Source.name(s: Source) -> view str {
+    match s { .Always => "YOU", .Burn => "BURN", .Poison => "POISON", .Lightning => "LIGHTNING", .Shield => "SHIELD", .Hearts => "HEART RUSH"
+        .Dash => "DASH", .Blast => "SHOCKWAVE", .Slow => "SLOW TIME"
+        .Sword => "KNIGHT", .Bow => "ARCHER", .Staff => "MAGE", .Dagger => "ROGUE" }
+}
+
+pub fn Source.color(s: Source) -> u32 {
+    match s { .Always => 0xffffff, .Burn => 0xff9a3d, .Poison => 0x9be34a, .Lightning => 0x8fd8ff, .Shield => 0x5fe0c8, .Hearts => 0xff8fa3
+        .Dash => 0xf4e3a1, .Blast => 0xffb27a, .Slow => 0xb9a5f5
+        .Sword => 0x7fa8ee, .Bow => 0x7fce6b, .Staff => 0xb68cf0, .Dagger => 0xe0687a }
+}
+
+pub fn Source.about(s: Source) -> view str {
+    match s {
+        .Always => ""
+        .Burn => "FIRE LASTS LONG. IT SPREADS TO ENEMIES CLOSE BY AND STAYS WHERE THEY DIE"
+        .Poison => "YOUR HITS STACK POISON. EVERY STACK HURTS MORE BUT IT WEARS OFF FAST"
+        .Lightning => "STRIKES AT ONCE AND JUMPS BETWEEN ENEMIES. YOUR WEAPON ADDS TO ITS DAMAGE"
+        .Shield => "BLOCKS ONE HIT COMPLETELY. COMES BACK AFTER A WHILE"
+        .Hearts => "EAT HEARTS AT FULL HEALTH TO GO ABOVE IT. EACH ONE BOOSTS REGEN AND ARMOR"
+        .Dash => "RUSH STRAIGHT THROUGH ENEMIES. IT HURTS THEM AND NOTHING CAN HURT YOU"
+        .Blast => "HIT EVERYONE AROUND YOU AT ONCE. THROWS THEM BACK AND STUNS THEM"
+        .Slow => "ENEMIES SLOW DOWN WHILE YOU KEEP YOUR SPEED AND ATTACK EVEN FASTER"
+        .Sword => "SWINGS A SWORD IN A WIDE ARC. HITS HARDER THE MORE ENEMIES ARE IN IT"
+        .Bow => "SHOOTS FROM FAR AWAY. ARROWS PIERCE AND CURVE AND CAN LEARN TO SPLIT"
+        .Staff => "CASTS SLOW ORBS THAT PULL ENEMIES TOGETHER AND EXPLODE"
+        .Dagger => "STABS STRAIGHT AHEAD VERY FAST. BUILDS UP COMBOS AND DODGES HITS"
+    }
+}
+
+/// Fire on the ground.
+@derive(Copy)
+pub struct Flame { pub x: f32, pub y: f32, pub life: f32 }
+
+/// Lightning that was just drawn between two points.
+@derive(Copy)
+pub struct Bolt { pub x0: f32, pub y0: f32, pub x1: f32, pub y1: f32, pub life: f32 }
+
+pub fn Game.owns(g: Game, s: Source) -> bool {
+    match s { .Always => true, .Burn => g.owned[0], .Poison => g.owned[1], .Lightning => g.owned[2], .Shield => g.owned[3], .Hearts => g.owned[4]
+        .Dash | .Blast | .Slow => g.ability == s
+        .Sword | .Bow | .Staff | .Dagger => g.weapon == s }
+}
+
+/// Gives power `i` of `EFFECTS`, or if you have it already, improves all its stats, by as much as an epic card.
+pub fn grant(mut g: Game, i: u64) {
+    if !g.owned[i] {
+        g.owned[i] = true
+        if EFFECTS[i] is .Shield {
+            g.shields = whole(g.stat(SHIELD_MAX))
+            g.shield_in = g.stat(SHIELD_TIME)
+        }
+        return
+    }
+    for ix in 0..STAT_COUNT {
+        if STATS[ix].source == EFFECTS[i] {
+            g.stats[ix] = std.f32.clamp(moved(ix, g.stat(ix), Tier.Epic.steps(), true), STATS[ix].lo, STATS[ix].hi)
+        }
+    }
+}
+
+/// Everything your weapon's hit on enemy `i` brings along.
+pub fn afflict(mut g: Game, i: u64) {
+    if g.owned[0] && roll(mut g) < g.stat(BURN_CHANCE) { ignite(mut g, i) }
+    if g.owned[1] && roll(mut g) < g.stat(POISON_CHANCE) {
+        if g.enemies[i].poison <= 0.0 { g.enemies[i].poison_in = 1.0 / g.stat(POISON_RATE) }
+        let most: f32 = whole(g.stat(POISON_MAX)).to_f32()
+        g.enemies[i].poison = std.f32.min(most, g.enemies[i].poison + whole(g.stat(POISON_STACKS)).to_f32())
+        g.enemies[i].poison_t = g.stat(POISON_TIME)
+    }
+    if g.owned[2] {
+        // Past 100%, every hit is certain to call lightning and may call it again.
+        let chance: f32 = g.stat(ZAP_CHANCE)
+        while chance > 0.0 {
+            if roll(mut g) < chance { call_lightning(mut g, i) }
+            chance -= 1.0
+        }
+    }
+}
+
+/// Sets enemy `i` on fire for the full time, or starts the time over if it burns already.
+priv fn ignite(mut g: Game, i: u64) {
+    if g.enemies[i].burn <= 0.0 { g.enemies[i].burn_in = 1.0 / g.stat(BURN_RATE); g.say(SIZZLE) }
+    g.enemies[i].burn = g.stat(BURN_TIME)
+}
+
+/// Fire on enemy `from` may jump to everyone close by who isn't burning yet.
+priv fn spread(mut g: Game, from: u64) {
+    let e: Enemy = g.enemies[from]
+    for j in 0..g.enemies.len() {
+        let o: Enemy = g.enemies[j]
+        let near: bool = length(o.x - e.x, o.y - e.y) < e.kind.radius() + o.kind.radius() + SPREAD_GAP
+        if j != from && near && o.burn <= 0.0 && g.can_hit(o) && roll(mut g) < g.stat(BURN_SPREAD) { ignite(mut g, j) }
+    }
+}
+
+/// Leaves fire on the ground where a burning enemy died.
+pub fn leave_flame(mut g: Game, e: Enemy) {
+    if e.burn <= 0.0 { return }
+    if g.flames.len() >= MAX_FLAMES { return }
+    g.flames.push(Flame { x: e.x, y: e.y, life: g.stat(FLAME_TIME) })
+}
+
+/// Whoever walks through fire on the ground catches it.
+priv fn walk_through_flames(mut g: Game) {
+    for i in 0..g.enemies.len() {
+        let e: Enemy = g.enemies[i]
+        if e.burn > 0.0 || !g.can_hit(e) { continue }
+        let caught: bool = false
+        for f in g.flames { if length(f.x - e.x, f.y - e.y) < FLAME_RADIUS + e.kind.radius() { caught = true } }
+        if caught { ignite(mut g, i) }
+    }
+}
+
+/// The enemy nearest to enemy `from` that lightning may still visit, within reach.
+priv fn next_target(g: Game, from: u64, visits: [u32], most: u32) -> Option<u64> {
+    let e: Enemy = g.enemies[from]
+    let at: Option<u64> = .None
+    let best: f32 = g.stat(ZAP_RANGE)
+    for j in 0..g.enemies.len() {
+        let o: Enemy = g.enemies[j]
+        if j != from && visits[j] < most && g.can_hit(o) {
+            let gap: f32 = length(o.x - e.x, o.y - e.y) - o.kind.radius()
+            if gap < best { best = gap; at = .Some(j) }
+        }
+    }
+    at
+}
+
+/// Sends out every bolt. The first strikes the enemy you hit, the others start at enemies around it.
+priv fn call_lightning(mut g: Game, i: u64) {
+    let started: Vec<u32> = Vec.filled(g.enemies.len(), 0)
+    started[i] = 1
+    let start: u64 = i
+    for _ in 0..whole(g.stat(ZAP_BOLTS)) {
+        if g.zaps >= MAX_ZAPS { return }
+        zap(mut g, start)
+        start = next_target(g, i, started.view_of(), 1) ?? i
+        started[start] = 1
+    }
+}
+
+/// One bolt: strikes enemy `first`, then keeps jumping to the nearest one it may still hit.
+priv fn zap(mut g: Game, first: u64) {
+    g.zaps += 1
+    g.say(ZAP)
+    let visits: Vec<u32> = Vec.filled(g.enemies.len(), 0)
+    let most: u32 = whole(g.stat(ZAP_REPEATS))
+    let power: f32 = g.stat(ZAP_DAMAGE) + g.stat(DAMAGE) * g.stat(ZAP_SHARE)
+    let x: f32 = g.x
+    let y: f32 = g.y
+    let at: u64 = first
+    for _ in 0..whole(g.stat(ZAP_JUMPS)) + 1 {
+        visits[at] += 1
+        let e: Enemy = g.enemies[at]
+        if g.bolts.len() < 120 { g.bolts.push(Bolt { x0: x, y0: y, x1: e.x, y1: e.y, life: BOLT_TIME }) }
+        x = e.x
+        y = e.y
+        let (damage, crit) = roll_crit(mut g, power)
+        wound(mut g, at, damage, crit, .Lightning)
+        power = std.f32.min(MOST_DAMAGE, power * g.stat(ZAP_POWER))
+        let .Some(next) = next_target(g, at, visits.view_of(), most) else { return }
+        at = next
+    }
+}
+
+/// Fire and poison do their damage, and fire looks for more to burn.
+pub fn suffer(mut g: Game) {
+    walk_through_flames(mut g)
+    for i in 0..g.enemies.len() {
+        let e: Enemy = g.enemies[i]
+        if e.hp > 0.0 && e.burn > 0.0 {
+            e.burn_in -= DT
+            let bite: bool = e.burn_in <= 0.0
+            if bite { e.burn_in += 1.0 / g.stat(BURN_RATE) }
+            g.enemies[i] = e
+            if bite {
+                let (damage, crit) = roll_crit(mut g, g.stat(BURN_DAMAGE))
+                wound(mut g, i, damage, crit, .Burn)
+                spread(mut g, i)
+            }
+            // Counted down last, so a kill by the final bite still leaves a flame.
+            if g.enemies[i].hp > 0.0 { g.enemies[i].burn -= DT }
+        }
+        e = g.enemies[i]
+        if e.hp > 0.0 && e.poison > 0.0 {
+            e.poison_t -= DT
+            e.poison_in -= DT
+            let stacks: f32 = e.poison
+            let bite: bool = e.poison_in <= 0.0
+            if bite { e.poison_in += 1.0 / g.stat(POISON_RATE) }
+            if e.poison_t <= 0.0 { e.poison = 0.0 }
+            g.enemies[i] = e
+            if bite {
+                let (damage, crit) = roll_crit(mut g, g.stat(POISON_DAMAGE) * stacks)
+                wound(mut g, i, damage, crit, .Poison)
+            }
+        }
+    }
+}

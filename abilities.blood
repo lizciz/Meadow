@@ -1,0 +1,124 @@
+/// The ability on the space bar, chosen before the first wave: dash, shockwave or slow time. Each brings
+/// its own stats to the upgrade cards.
+namespace meadow
+
+pub const ABILITIES: [Source; 3] = [.Dash, .Blast, .Slow]
+/// World units per second.
+pub const DASH_SPEED: f32 = 560.0
+/// How far beside your path a dash still hits.
+priv const DASH_WIDTH: f32 = 11.0
+pub const BLAST_SHOW: f32 = 0.35
+
+/// Starts the run with ability `i`.
+pub fn choose_ability(mut g: Game, i: u64) {
+    g.ability = ABILITIES[i]
+    g.last_ability = i
+    g.charges = g.most_charges()
+    g.charge_in = g.ability_wait()
+    g.say(PICK)
+    g.say(WAVE_START)
+    enter(mut g, .Fight)
+}
+
+/// Seconds until one use comes back.
+pub fn Game.ability_wait(g: Game) -> f32 {
+    match g.ability { .Dash => g.stat(DASH_WAIT), .Blast => g.stat(BLAST_WAIT), .Slow => g.stat(SLOW_WAIT), _ => 0.0 }
+}
+
+/// Uses you can save up. Only the dash can have more than one.
+pub fn Game.most_charges(g: Game) -> u32 {
+    match g.ability { .Dash => whole(g.stat(DASH_COUNT)), .Blast | .Slow => 1, _ => 0 }
+}
+
+/// How fast enemies live right now: 1 is normal.
+pub fn Game.pace(g: Game) -> f32 { if g.slow > 0.0 { g.stat(SLOW_PACE) } else { 1.0 } }
+
+/// Attacks per second right now.
+pub fn Game.attack_speed(g: Game) -> f32 {
+    g.stat(ATTACK_SPEED) * (if g.slow > 0.0 { 1.0 + g.stat(SLOW_HASTE) } else { 1.0 })
+}
+
+pub fn run_ability(mut g: Game, keys: u32, pressed: u32) {
+    g.blast = std.f32.max(0.0, g.blast - DT)
+    if g.dash > 0.0 { keep_dashing(mut g) }
+    if g.slow > 0.0 {
+        // The wait only starts once time runs normally again, so it can't be slow forever.
+        g.slow = std.f32.max(0.0, g.slow - DT)
+    } else if g.charges < g.most_charges() {
+        // An upgrade shortens a wait that has already begun.
+        g.charge_in = std.f32.min(g.charge_in, g.ability_wait()) - DT
+        if g.charge_in <= 0.0 {
+            g.charges += 1
+            g.charge_in = g.ability_wait()
+            g.say(READY)
+        }
+    }
+    if pressed & KEY_ABILITY == 0 || g.charges == 0 || g.dash > 0.0 || g.slow > 0.0 { return }
+    g.charges -= 1
+    match g.ability {
+        .Dash => start_dash(mut g, keys)
+        .Blast => blast(mut g)
+        .Slow => { g.slow = g.stat(SLOW_TIME); g.say(SLOW_DOWN) }
+        _ => ()
+    }
+}
+
+/// Dashes where you are walking, or where you look when standing still.
+priv fn start_dash(mut g: Game, keys: u32) {
+    let (dx, dy): (f32, f32) = walk_dir(keys)
+    if dx == 0.0 && dy == 0.0 {
+        let (fx, fy): (f32, f32) = g.face.dir()
+        dx = fx
+        dy = fy
+    }
+    let d: f32 = length(dx, dy)
+    g.dash_x = dx / d
+    g.dash_y = dy / d
+    g.dash = g.stat(DASH_LENGTH) / DASH_SPEED
+    g.dashes = g.dashes % 60000 + 1
+    g.say(DASH)
+}
+
+priv fn keep_dashing(mut g: Game) {
+    let (x, y) = collide(g.x + g.dash_x * DASH_SPEED * DT, g.y + g.dash_y * DASH_SPEED * DT, 5.0, g.seed)
+    g.x = x
+    g.y = y
+    g.dash = std.f32.max(0.0, g.dash - DT)
+    // Nothing can hurt you on the way, or for a blink afterwards.
+    g.safe = std.f32.max(g.safe, g.dash + 0.15)
+    for i in 0..g.enemies.len() {
+        let e: Enemy = g.enemies[i]
+        let dx: f32 = e.x - x
+        let dy: f32 = e.y - y
+        let d: f32 = std.f32.max(length(dx, dy), 0.01)
+        if e.dashed == g.dashes || !g.can_hit(e) || d > e.kind.radius() + DASH_WIDTH { continue }
+        g.enemies[i].dashed = g.dashes
+        g.enemies[i].kx = dx / d * 180.0 * e.kind.give()
+        g.enemies[i].ky = dy / d * 180.0 * e.kind.give()
+        let (damage, crit) = roll_crit(mut g, g.stat(DASH_DAMAGE))
+        wound(mut g, i, damage, crit, .Dash)
+        g.say(HIT)
+    }
+}
+
+/// Hits, pushes and stuns everyone around you. The king shrugs off the stun.
+priv fn blast(mut g: Game) {
+    g.blast = BLAST_SHOW
+    g.blast_x = g.x
+    g.blast_y = g.y
+    g.shake = 0.2
+    g.say(BLAST)
+    for i in 0..g.enemies.len() {
+        let e: Enemy = g.enemies[i]
+        let dx: f32 = e.x - g.x
+        let dy: f32 = e.y - g.y
+        let d: f32 = std.f32.max(length(dx, dy), 0.01)
+        if !g.can_hit(e) || d - e.kind.radius() > g.stat(BLAST_SIZE) { continue }
+        let push: f32 = g.stat(BLAST_PUSH) * e.kind.give()
+        g.enemies[i].kx = dx / d * push
+        g.enemies[i].ky = dy / d * push
+        if !(e.kind is .King) { g.enemies[i].stun = g.stat(BLAST_STUN) }
+        let (damage, crit) = roll_crit(mut g, g.stat(BLAST_DAMAGE))
+        wound(mut g, i, damage, crit, .Blast)
+    }
+}

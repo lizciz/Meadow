@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meadow</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #14121f; overflow: hidden; }
+  body { display: grid; place-items: center; }
+  canvas { image-rendering: pixelated; display: block; }
+  button {
+    position: fixed; right: 12px; bottom: 12px; padding: 6px 10px; border: 0; border-radius: 4px;
+    background: #14121fb0; color: #fff; font: 13px system-ui; cursor: pointer;
+  }
+  p { color: #fff; font: 16px system-ui; }
+</style>
+<canvas id="c" width="384" height="216" role="img" aria-label="Meadow, an action game played with WASD or the arrow keys"></canvas>
+<button id="mute" type="button"></button>
+<script>
+// The game itself is the WebAssembly below, built from the .blood files. This only passes in keys
+// and shows the finished pixels and plays the finished sounds.
+const WASM = "@WASM@";
+const W = 384, H = 216, TICK = 1000 / 60;
+const KEYS = {
+  KeyW: 1, ArrowUp: 1, KeyS: 2, ArrowDown: 2, KeyA: 4, ArrowLeft: 4, KeyD: 8, ArrowRight: 8,
+  Space: 256, Enter: 16, NumpadEnter: 16, KeyR: 32, KeyX: 64,
+};
+const CLICK = 128;
+const canvas = document.getElementById("c"), ctx = canvas.getContext("2d");
+const down = new Set();
+// Presses since the last tick, so a very quick tap or click is never missed.
+let tapped = 0, mouseX = -1, mouseY = -1;
+
+addEventListener("keydown", e => {
+  wake();
+  if (e.code === "KeyM" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) setMuted(!muted);
+  if (!(e.code in KEYS) || e.ctrlKey || e.metaKey || e.altKey) return;
+  e.preventDefault();
+  down.add(e.code);
+  if (!e.repeat) tapped |= KEYS[e.code];
+});
+addEventListener("keyup", e => down.delete(e.code));
+addEventListener("pointermove", aim);
+addEventListener("pointerdown", e => {
+  wake();
+  if (e.target === muteButton) return;
+  aim(e);
+  if (e.button === 0) tapped |= CLICK;
+});
+function aim(e) {
+  const box = canvas.getBoundingClientRect();
+  mouseX = Math.floor((e.clientX - box.left) * W / box.width);
+  mouseY = Math.floor((e.clientY - box.top) * H / box.height);
+}
+addEventListener("blur", () => down.clear());
+
+// Sound. Browsers keep a page silent until the first key press or click, so it wakes up on that.
+const muteButton = document.getElementById("mute");
+const audio = window.AudioContext ? new AudioContext({ sampleRate: 48000 }) : null;
+const sounds = [];
+let volume = null, muted = false;
+try { muted = localStorage.getItem("meadow-muted") === "1"; } catch {}
+if (audio) {
+  volume = audio.createGain();
+  // Evens out the moments when a whole crowd is hit at once. It also makes everything louder, so
+  // the volume below stays under 1.
+  const limiter = new DynamicsCompressorNode(audio, { threshold: -10, ratio: 12, attack: 0.002, release: 0.12 });
+  volume.connect(limiter).connect(audio.destination);
+}
+function wake() { if (audio?.state === "suspended") audio.resume().catch(() => {}); }
+function setMuted(on) {
+  muted = on;
+  muteButton.textContent = `Sound ${on ? "off" : "on"} (M)`;
+  if (volume) volume.gain.value = on ? 0 : 0.6;
+  try { localStorage.setItem("meadow-muted", on ? "1" : "0"); } catch {}
+}
+muteButton.addEventListener("click", () => {
+  setMuted(!muted);
+  // Give the keyboard back to the game, or Space would press the button again.
+  muteButton.blur();
+});
+setMuted(muted);
+
+function loadSounds(game) {
+  if (!audio) return;
+  const room = 48000 * 2, at = game.blood_alloc(room * 4, 16) >>> 0;
+  for (let ix = 0; ; ix++) {
+    const n = game.meadow_sound(ix, at, room);
+    if (!n) break;
+    const buffer = audio.createBuffer(1, n, 48000);
+    buffer.copyToChannel(new Float32Array(game.memory.buffer, at, n).slice(), 0);
+    sounds.push({ buffer, varied: game.meadow_varied(ix) === 1 });
+  }
+}
+function play(bits) {
+  if (audio?.state !== "running" || muted) return;
+  sounds.forEach(({ buffer, varied }, ix) => {
+    if (!(bits >> BigInt(ix) & 1n)) return;
+    const source = audio.createBufferSource();
+    source.buffer = buffer;
+    if (varied) source.playbackRate.value = 0.92 + Math.random() * 0.16;
+    source.connect(volume);
+    source.start();
+  });
+}
+
+// Scale by whole device pixels where it fits, so every game pixel is the same size.
+function fit() {
+  const dpr = devicePixelRatio || 1;
+  const room = Math.min(innerWidth * dpr / W, innerHeight * dpr / H);
+  const scale = (room >= 1 ? Math.floor(room) : room) / dpr;
+  canvas.style.width = W * scale + "px";
+  canvas.style.height = H * scale + "px";
+}
+addEventListener("resize", fit);
+fit();
+
+(async () => {
+  const bytes = Uint8Array.from(atob(WASM), c => c.charCodeAt(0));
+  const game = (await WebAssembly.instantiate(bytes, {})).instance.exports;
+  game.__wasm_call_ctors?.();
+  const handle = game.meadow_open(crypto.getRandomValues(new Uint32Array(1))[0]);
+  const px = game.blood_alloc(W * H * 4, 16) >>> 0;
+  loadSounds(game);
+  let last = performance.now(), owed = 0;
+  function frame(now) {
+    // After a pause (a hidden tab, say) carry on from where we were instead of catching up.
+    owed += Math.min(now - last, 100);
+    last = now;
+    let keys = 0;
+    for (const k of down) keys |= KEYS[k];
+    game.meadow_point(handle, mouseX, mouseY);
+    for (; owed >= TICK; owed -= TICK) {
+      game.meadow_tick(handle, keys | tapped);
+      tapped = 0;
+    }
+    play(game.meadow_sounds(handle));
+    game.meadow_draw(handle, px, W * H);
+    // Look the memory up every frame: it moves when WebAssembly grows it.
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(game.memory.buffer, px, W * H * 4), W, H), 0, 0);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})().catch(e => {
+  const p = document.createElement("p");
+  p.textContent = "The game could not start: " + e.message;
+  canvas.replaceWith(p);
+});
+</script>
+</html>

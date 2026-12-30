@@ -1,0 +1,972 @@
+namespace meadow
+
+/// A game past the ability screen, with the dash.
+priv fn begun(seed: u32) -> Game {
+    let g = Game.new(seed)
+    choose_ability(mut g, 0)
+    g.sounds = 0
+    g
+}
+
+priv fn run(mut g: Game, keys: u32, ticks: u64) { for _ in 0..ticks { g.tick(keys) } }
+
+/// A game with natural spawns and regeneration held off, so a test only meets what it adds.
+priv fn quiet() -> Game {
+    let g = begun(7)
+    g.spawn_in = 1000.0
+    g.stats[REGEN] = 0.0
+    g
+}
+
+priv fn put_enemy(mut g: Game, kind: Kind, x: f32, y: f32) {
+    g.enemies.push(Enemy { kind, x, y, hp: kind.max_hp() })
+}
+
+/// Faces right, ready to swing.
+priv fn duel(kind: Kind, x: f32, y: f32) -> Game {
+    let g = quiet()
+    g.aim = 0.0
+    g.stats[CRIT_CHANCE] = 0.0
+    put_enemy(mut g, kind, x, y)
+    g
+}
+
+/// Jumps to the menu after `wave`.
+priv fn menu_after(wave: u32, seed: u32) -> Game {
+    let g = begun(seed)
+    g.wave = wave
+    open_menu(mut g)
+    g
+}
+
+test "diagonal walking is no faster than straight walking" {
+    let a = quiet()
+    let b = quiet()
+    run(mut a, KEY_RIGHT, 20)
+    run(mut b, KEY_RIGHT | KEY_DOWN, 20)
+    assert std.f32.abs(length(a.x, a.y) - length(b.x, b.y)) < 0.1
+    assert a.x > 20.0
+}
+
+test "opposite keys cancel out" {
+    let g = quiet()
+    run(mut g, KEY_LEFT | KEY_RIGHT, 30)
+    assert g.x == 0.0 && !g.walking
+}
+
+test "enemies spawn outside the view and walk to the player" {
+    let g = begun(7)
+    while g.enemies.len() == 0 { g.tick(0) }
+    let e: Enemy = g.enemies[0]
+    assert std.f32.abs(e.x) > VIEW_W || std.f32.abs(e.y) > VIEW_H
+    g.spawn_in = 1000.0
+    run(mut g, 0, 120)
+    assert length(g.enemies[0].x, g.enemies[0].y) < length(e.x, e.y) - 20.0
+}
+
+test "the sword swings by itself, but only in range" {
+    let far = duel(.Slime, 100.0, 0.0)
+    far.tick(0)
+    assert far.swing == 0.0
+    let near = duel(.Slime, 30.0, 0.0)
+    near.tick(0)
+    assert near.swing > 0.0 && near.enemies[0].hp == 10.0 && near.face == .Right
+}
+
+test "a swing misses what is behind you" {
+    let g = duel(.Slime, 24.0, 0.0)
+    put_enemy(mut g, .Slime, -34.0, 0.0)
+    g.tick(0)
+    assert g.enemies[0].hp == 10.0 && g.enemies[1].hp == 20.0
+}
+
+test "turn speed decides how long it takes to face an enemy behind you" {
+    let slow = duel(.Brute, -40.0, 0.0)
+    slow.stats[TURN_SPEED] = 90.0
+    let fast = duel(.Brute, -40.0, 0.0)
+    fast.stats[TURN_SPEED] = 5000.0
+    run(mut slow, 0, 3)
+    run(mut fast, 0, 3)
+    assert slow.enemies[0].hp == 60.0 && fast.enemies[0].hp == 50.0
+}
+
+test "an arc past a full circle hits everything around you twice" {
+    let g = duel(.Brute, 34.0, 0.0)
+    put_enemy(mut g, .Brute, -34.0, 0.0)
+    g.stats[ARC] = 400.0
+    g.stats[CLEAVE] = 0.0
+    g.tick(0)
+    assert g.enemies[0].hp == 40.0 && g.enemies[1].hp == 40.0
+}
+
+test "crit chance past 100% crits again" {
+    let g = duel(.Brute, 34.0, 0.0)
+    g.stats[CRIT_CHANCE] = 2.0
+    g.stats[CRIT_DAMAGE] = 2.0
+    g.tick(0)
+    assert g.enemies[0].hp == 20.0
+}
+
+test "extreme attack speed is capped per tick and never traps" {
+    let g = duel(.Brute, 34.0, 0.0)
+    g.stats[ATTACK_SPEED] = 400.0
+    g.stats[DAMAGE] = 1.0
+    g.tick(0)
+    assert g.enemies[0].hp < 60.0 && g.enemies[0].hp >= 60.0 - MAX_SWINGS.to_f32()
+}
+
+test "a touch hurts once, then you are briefly safe" {
+    let g = duel(.Slime, 4.0, 0.0)
+    g.cooldown = 100.0
+    g.tick(0)
+    assert g.hp == 80.0
+    g.enemies[0].x = 4.0
+    g.tick(0)
+    assert g.hp == 80.0
+}
+
+test "a wave ends when everyone is dead, and then the upgrades open" {
+    let g = quiet()
+    g.to_spawn = 0
+    g.hp = 50.0
+    g.tick(0)
+    assert g.phase == .Clear && g.hp == 70.0
+    run(mut g, 0, 100)
+    assert g.phase == .Upgrade && g.offers.len() == 4
+}
+
+test "stragglers come back to the edge of the view" {
+    let g = quiet()
+    put_enemy(mut g, .Slime, 900.0, 0.0)
+    g.tick(0)
+    assert g.enemies.len() == 1 && length(g.enemies[0].x, g.enemies[0].y) < 330.0
+}
+
+test "cards are four different stats, and good means better" (seed: u64) {
+    let g = menu_after(1, seed.to_u32() + 1)
+    assert g.offers.len() == 4
+    for i in 0..4 {
+        let o: Offer = g.offers[i]
+        assert o.rises() != STATS[o.stat].lower_is_better
+        for j in 0..i { assert g.offers[j].stat != o.stat }
+    }
+}
+
+test "tiers average about 0.8 epics and 1.5 rares per screen" {
+    let g = menu_after(1, 99)
+    let epics: f32 = 0.0
+    let rares: f32 = 0.0
+    for _ in 0..4000 {
+        deal(mut g)
+        for o in g.offers {
+            if o.tier is .Epic { epics += 1.0 }
+            if o.tier is .Rare { rares += 1.0 }
+        }
+    }
+    assert std.f32.abs(epics / 4000.0 - 0.8) < 0.05
+    assert std.f32.abs(rares / 4000.0 - 1.5) < 0.06
+}
+
+priv fn gain(t: Tier) -> f32 { moved(DAMAGE, 100.0, t.steps(), true) - 100.0 }
+
+test "rare is worth 150% of common and epic 200%" {
+    assert std.f32.abs(gain(Tier.Common) - 15.0) < 0.01
+    assert std.f32.abs(gain(Tier.Rare) - 22.5) < 0.01
+    assert std.f32.abs(gain(Tier.Epic) - 30.0) < 0.01
+}
+
+test "the sacrifice comes first on every third wave only" {
+    assert menu_after(1, 5).phase == .Upgrade
+    assert menu_after(2, 5).phase == .Upgrade
+    assert menu_after(3, 5).phase == .Sacrifice
+    assert menu_after(4, 5).phase == .Upgrade
+    assert menu_after(6, 5).phase == .Sacrifice
+}
+
+test "a sacrifice makes a stat worse and gives two picks" (seed: u64) {
+    let g = menu_after(3, seed.to_u32() + 1)
+    let o: Offer = g.offers[0]
+    assert o.rises() == STATS[o.stat].lower_is_better
+    take_offer(mut g, 0)
+    assert g.stat(o.stat) == o.to && g.phase == .Upgrade && g.offers.len() == 4
+    take_offer(mut g, 0)
+    assert g.phase == .Upgrade && g.offers.len() == 3 && g.wave == 3
+    take_offer(mut g, 0)
+    assert g.phase == .Fight && g.wave == 4
+}
+
+test "skipping the sacrifice gives one pick" {
+    let g = menu_after(3, 5)
+    run(mut g, 0, 30)
+    g.tick(KEY_SKIP)
+    assert g.phase == .Upgrade
+    take_offer(mut g, 0)
+    assert g.phase == .Fight
+}
+
+test "re-rolls run out" {
+    let g = menu_after(1, 5)
+    for _ in 0..8 { reroll(mut g) }
+    assert g.rerolls == 0 && g.offers.len() == 4
+}
+
+test "a key held since the fight can't choose a card" {
+    let g = quiet()
+    g.held = KEY_OK
+    open_menu(mut g)
+    run(mut g, KEY_OK, 60)
+    assert g.phase == .Upgrade
+    g.tick(0)
+    g.tick(KEY_OK)
+    assert g.phase == .Fight
+}
+
+test "clicking a card takes that card" {
+    let g = menu_after(1, 5)
+    let o: Offer = g.offers[2]
+    let b: Box = card_box(2, 4)
+    run(mut g, 0, 30)
+    g.point(b.x + 5, b.y + 5)
+    g.tick(KEY_CLICK)
+    assert g.stat(o.stat) == o.to && g.phase == .Fight
+}
+
+test "more max health also heals, less only trims" {
+    let g = quiet()
+    g.phase = .Upgrade
+    g.picks = 5
+    g.hp = 50.0
+    g.offers = [Offer { stat: MAX_HEALTH, from: 100.0, to: 130.0 }]
+    take_offer(mut g, 0)
+    assert g.hp == 80.0
+    g.offers = [Offer { stat: MAX_HEALTH, from: 130.0, to: 60.0, good: false }]
+    take_offer(mut g, 0)
+    assert g.hp == 60.0
+}
+
+test "pickups work: hearts heal, dice add a re-roll" {
+    let g = quiet()
+    g.hp = 50.0
+    g.pickups.push(Pickup { loot: .Heart, x: 3.0, y: 0.0, life: 5.0 })
+    g.pickups.push(Pickup { loot: .Reroll, x: 20.0, y: 0.0, life: 5.0 })
+    run(mut g, 0, 20)
+    assert g.hp == 70.0 && g.rerolls == START_REROLLS + 1 && g.pickups.len() == 0
+}
+
+test "after game over, enter starts again and keeps the best score" {
+    let g = duel(.Slime, 4.0, 0.0)
+    g.hp = 5.0
+    g.cooldown = 100.0
+    g.best = 9
+    g.stats[DAMAGE] = 500.0
+    run(mut g, 0, 60)
+    assert g.is_over()
+    g.tick(KEY_ABILITY)
+    assert g.is_over()
+    g.tick(KEY_OK)
+    assert g.phase == .Class && g.hp == 100.0 && g.score == 0 && g.best == 9 && g.stat(DAMAGE) == 10.0
+}
+
+test "values read well" {
+    assert shown(ATTACK_SPEED, 2.0) == "2.00/S"
+    assert shown(RANGE, 37.0) == "37.0"
+    assert shown(MAX_HEALTH, 115.0) == "115"
+    assert shown(CRIT_CHANCE, 0.05) == "5%"
+    assert shown(ZAP_BOLTS, 1.0) == "1" && shown(ZAP_BOLTS, 1.25) == "1.25"
+    assert Offer { stat: POISON_MAX, from: 5.0, to: 7.0 }.change() == "+2"
+    assert Offer { stat: SIZE, from: 1.0, to: 0.909 }.change() == "-9%"
+    assert Offer { stat: CRIT_CHANCE, from: 0.05, to: 0.11 }.change() == "+6%"
+}
+
+priv fn check_art(art: str, w: u64) { for line in art.lines() { assert line.len() == w } }
+
+test "sprites are rectangles of the declared width" {
+    for art in [HAT, HERO_DOWN, HERO_UP, HERO_SIDE, LEGS_FRONT[0], LEGS_FRONT[1], LEGS_FRONT[2], LEGS_SIDE[0], LEGS_SIDE[1], LEGS_SIDE[2]] { check_art(art, 12) }
+    check_art(DIE, 9)
+    check_art(BAT_UP, 16)
+    check_art(SLIME_TALL, 14)
+    check_art(CROWN, CROWN_W.to_u64())
+    for art in [FLAME, DROP, SPARK, SHIELD, BIG_HEART, DASH_ICON, BLAST_ICON, SLOW_ICON, SWORD_ICON, BOW_ICON, STAFF_ICON, DAGGER_ICON] { check_art(art, FLAME_W.to_u64()) }
+    assert FONT.len() == (36 + MARKS.len()) * 5
+}
+
+test "nothing solid stands where you start" (seed: u64) {
+    for y in -1i32..1 { for x in -1i32..1 {
+        let r: f32 = if prop_at(x, y, seed.to_u32()) is .Some(p) { p.r } else { 0.0 }
+        assert r == 0.0
+    } }
+}
+
+test "packing a color and unpacking it gives the same color" (seed: u64) {
+    let rgb: u32 = hash2(seed.to_i32(), 1, 5) & 0xffffff
+    assert unpack(pack(rgb)) == rgb
+}
+
+test "any build survives long random play and drawing" (seed: u64) {
+    let px: Vec<u32> = Vec.filled((W * H).to_u64(), 0)
+    let g = begun(seed.to_u32() + 1)
+    choose_class(mut g, seed / 3 % 4)
+    // Every effect at once, starting right at a boss.
+    g.owned = [true; 5]
+    g.wave = 5
+    choose_ability(mut g, seed % 3)
+    // Wild stats: every one pushed to its lower or upper limit.
+    for i in 0..STAT_COUNT {
+        g.stats[i] = if hash2(i.to_i32(), 3, seed.to_u32()) & 1 == 0 { STATS[i].lo } else { STATS[i].hi }
+    }
+    g.hp = g.stat(MAX_HEALTH)
+    for i in 0..6000 {
+        let step: i32 = (i / 20).to_i32()
+        g.tick(hash2(step, 0, seed.to_u32()) & (if i % 2 == 0 { 383 } else { 271 }))
+        if i % 150 == 0 { draw(g, mut px.slice_mut(0, px.len())) }
+        assert g.hp >= 0.0 && g.enemies.len() <= MAX_ENEMIES
+    }
+}
+
+test "every sound can be heard, stays within its loudness and ends quietly" {
+    let out: Vec<f32> = Vec.filled(SAMPLE_RATE.to_u64() * 2, 0.0)
+    for ix in 0..SOUND_COUNT {
+        let n: u64 = render_sound(ix, mut out)
+        assert n == sound_len(ix)
+        let top: f32 = 0.0
+        for i in 0..n {
+            assert std.f32.is_finite(out[i])
+            top = std.f32.max(top, std.f32.abs(out[i]))
+        }
+        assert top > SOUNDS[ix].peak * 0.9 && top < SOUNDS[ix].peak * 1.01
+        assert std.f32.abs(out[n - 1]) < 0.001
+    }
+    assert render_sound(SOUND_COUNT, mut out) == 0
+}
+
+priv fn heard(mut g: Game, ix: u64) -> bool { g.take_sounds() & (1u64 << ix.to_u32()) != 0 }
+
+test "hits, kills and menus make their sounds once" {
+    let g = duel(.Slime, 30.0, 0.0)
+    g.tick(0)
+    let first: u64 = g.take_sounds()
+    assert first == (1u64 << SWING.to_u32()) | (1u64 << HIT.to_u32())
+    assert g.take_sounds() == 0
+    g.enemies[0].hp = 1.0
+    run(mut g, 0, 40)
+    let then: u64 = g.take_sounds()
+    assert then & (1u64 << KILL.to_u32()) != 0 && then & (1u64 << WAVE_CLEAR.to_u32()) == 0
+    let m = menu_after(1, 3)
+    m.rerolls = 1
+    reroll(mut m)
+    assert heard(mut m, ROLL)
+    reroll(mut m)
+    assert heard(mut m, DENIED)
+}
+
+test "a very fast sword does not play a swing every tick" {
+    let g = duel(.Brute, 30.0, 0.0)
+    g.stats[ATTACK_SPEED] = 60.0
+    g.stats[KNOCKBACK] = 0.0
+    g.stats[DAMAGE] = 0.001
+    g.safe = 1000.0
+    let n: u32 = 0
+    for _ in 0..60 { g.tick(0); if heard(mut g, SWING) { n += 1 } }
+    assert n >= 8 && n <= 12
+}
+
+/// A brute that can't be pushed around, next to a hero who never swings by himself.
+priv fn dummy(effect: u64) -> Game {
+    let g = duel(.Brute, 34.0, 0.0)
+    g.owned[effect] = true
+    g.enemies[0].hp = 100000.0
+    g.cooldown = 1000.0
+    g.safe = 1000.0
+    g
+}
+
+test "fire bites as often and as hard as its stats say, then goes out" {
+    let g = dummy(0)
+    g.stats[BURN_CHANCE] = 1.0
+    afflict(mut g, 0)
+    for _ in 0..600 { suffer(mut g) }
+    // Twice a second for 3 seconds, 8 damage each.
+    let lost: f32 = 100000.0 - g.enemies[0].hp
+    assert lost > 39.9 && lost < 48.1
+    assert g.enemies[0].burn <= 0.0
+}
+
+test "hitting a burning enemy starts its fire over but never stacks it" {
+    let g = dummy(0)
+    g.stats[BURN_CHANCE] = 1.0
+    afflict(mut g, 0)
+    for _ in 0..100 { suffer(mut g) }
+    assert g.enemies[0].burn < 1.5
+    let bite: f32 = g.enemies[0].burn_in
+    afflict(mut g, 0)
+    assert g.enemies[0].burn == 3.0 && g.enemies[0].burn_in == bite
+}
+
+test "fire spreads to enemies close by, with its full time, and no farther" {
+    let g = dummy(0)
+    put_enemy(mut g, .Slime, 60.0, 0.0)
+    put_enemy(mut g, .Slime, 150.0, 0.0)
+    g.stats[BURN_CHANCE] = 1.0
+    g.stats[BURN_SPREAD] = 1.0
+    afflict(mut g, 0)
+    for _ in 0..32 { suffer(mut g) }
+    assert g.enemies[1].burn > 2.9 && g.enemies[1].burn > g.enemies[0].burn
+    assert g.enemies[2].burn == 0.0
+    g.stats[BURN_SPREAD] = 0.0
+    put_enemy(mut g, .Slime, 40.0, 10.0)
+    for _ in 0..32 { suffer(mut g) }
+    assert g.enemies[3].burn == 0.0
+}
+
+test "a burning enemy leaves a flame that lights others, then dies down" {
+    let g = dummy(0)
+    g.enemies[0].hp = 1.0
+    g.enemies[0].burn = 3.0
+    g.tick(0)
+    assert g.enemies.len() == 0 && g.flames.len() == 1
+    g.phase = .Fight
+    g.spawn_in = 1000.0
+    g.to_spawn = 5
+    put_enemy(mut g, .Slime, 36.0, 0.0)
+    put_enemy(mut g, .Slime, -90.0, 0.0)
+    g.tick(0)
+    assert g.enemies[0].burn > 2.9 && g.enemies[1].burn == 0.0
+    run(mut g, 0, 130)
+    assert g.flames.len() == 0 || g.enemies.len() < 2
+}
+
+test "poison stacks up to its limit, a new stack starts the time over, and it wears off" {
+    let g = dummy(1)
+    g.stats[POISON_CHANCE] = 1.0
+    for _ in 0..3 { afflict(mut g, 0) }
+    assert g.enemies[0].poison == 3.0
+    for _ in 0..60 { suffer(mut g) }
+    assert g.enemies[0].poison_t < 1.1
+    for _ in 0..9 { afflict(mut g, 0) }
+    assert g.enemies[0].poison == 5.0 && g.enemies[0].poison_t == 2.0
+    for _ in 0..130 { suffer(mut g) }
+    assert g.enemies[0].poison == 0.0
+}
+
+test "poison never spreads" {
+    let g = dummy(1)
+    put_enemy(mut g, .Slime, 50.0, 0.0)
+    g.owned = [true; 5]
+    g.stats[POISON_CHANCE] = 1.0
+    g.stats[ZAP_CHANCE] = 1.0
+    g.stats[BURN_CHANCE] = 0.0
+    afflict(mut g, 0)
+    for _ in 0..60 { suffer(mut g) }
+    // Lightning reached it but brought nothing along.
+    assert g.enemies[1].hp < 20.0 && g.enemies[1].poison == 0.0 && g.enemies[1].burn == 0.0
+}
+
+/// `n` brutes in a row, 40 apart, ready to be struck by lightning worth 10 at first.
+priv fn row(n: i32) -> Game {
+    let g = dummy(2)
+    g.enemies = []
+    for i in 0..n { put_enemy(mut g, .Brute, 34.0 + i.to_f32() * 40.0, 0.0) }
+    g.stats[ZAP_CHANCE] = 1.0
+    g
+}
+
+priv fn close_to(a: f32, b: f32) -> bool { std.f32.abs(a - b) < 0.01 }
+
+test "lightning loses power on each jump and hits each enemy once" {
+    let g = row(6)
+    put_enemy(mut g, .Brute, -170.0, 0.0)
+    afflict(mut g, 0)
+    // 6 of its own and 40% of the sword's 10, then 70% of that, and so on for three jumps.
+    let hit: [f32; 7] = [10.0, 7.0, 4.9, 3.43, 0.0, 0.0, 0.0]
+    for i in 0u64..7 { assert close_to(60.0 - g.enemies[i].hp, hit[i]) }
+    assert g.bolts.len() == 4
+}
+
+test "jump power past 100% makes lightning grow" {
+    let g = row(3)
+    g.stats[ZAP_POWER] = 1.5
+    afflict(mut g, 0)
+    assert close_to(g.enemies[2].hp, 60.0 - 22.5)
+}
+
+test "1.5 bolts act as two, which start at different enemies" {
+    let g = row(2)
+    g.stats[ZAP_JUMPS] = 0.0
+    g.stats[ZAP_BOLTS] = 1.49
+    afflict(mut g, 0)
+    assert close_to(g.enemies[0].hp, 50.0) && g.enemies[1].hp == 60.0
+    g.stats[ZAP_BOLTS] = 1.5
+    afflict(mut g, 0)
+    assert close_to(g.enemies[0].hp, 40.0) && close_to(g.enemies[1].hp, 50.0)
+}
+
+test "with two repeats a bolt bounces back and forth between two enemies" {
+    let g = row(2)
+    g.stats[ZAP_POWER] = 1.0
+    g.stats[ZAP_JUMPS] = 9.0
+    afflict(mut g, 0)
+    assert close_to(g.enemies[0].hp, 50.0) && close_to(g.enemies[1].hp, 50.0)
+    g.stats[ZAP_REPEATS] = 2.0
+    afflict(mut g, 0)
+    assert close_to(g.enemies[0].hp, 30.0) && close_to(g.enemies[1].hp, 30.0)
+}
+
+test "enemies that die from an effect count as kills" {
+    let g = dummy(0)
+    g.enemies[0].hp = 1.0
+    g.enemies[0].burn = 3.0
+    g.tick(0)
+    assert g.enemies.len() == 0 && g.score == 5
+}
+
+test "effect stats are only offered once you own the effect" (seed: u64) {
+    let g = menu_after(1, seed.to_u32() + 1)
+    for _ in 0..40 {
+        deal(mut g)
+        for o in g.offers { assert STATS[o.stat].source == .Always || STATS[o.stat].source == .Sword || STATS[o.stat].source == .Dash }
+    }
+    g.owned[1] = true
+    let seen: bool = false
+    for _ in 0..40 {
+        deal(mut g)
+        for o in g.offers {
+            assert STATS[o.stat].source == .Always || STATS[o.stat].source == .Sword || STATS[o.stat].source == .Dash || STATS[o.stat].source == .Poison
+            if STATS[o.stat].source is .Poison { seen = true }
+        }
+    }
+    assert seen
+}
+
+test "a boss gives an effect first, then the usual choices" {
+    let g = menu_after(5, 5)
+    assert g.phase == .Gift && g.card_count() == 5
+    run(mut g, 0, 30)
+    g.tick(KEY_RIGHT)
+    g.tick(0)
+    g.tick(KEY_OK)
+    assert g.owned[1] && !g.owned[0] && g.phase == .Upgrade
+    // Wave 15 also has a sacrifice, and an effect you own gets stronger instead.
+    g.wave = 15
+    open_menu(mut g)
+    take_gift(mut g, 1)
+    assert g.phase == .Sacrifice && g.stat(POISON_MAX) == 11.0 && g.stat(BURN_TIME) == 3.0
+}
+
+priv fn boss_fight() -> Game {
+    let g = quiet()
+    g.wave = 5
+    g.to_spawn = 0
+    g.cooldown = 1000000.0
+    g
+}
+
+test "the king comes on wave 5, and the wave lasts until he is dead" {
+    let g = boss_fight()
+    run(mut g, 0, 30)
+    assert g.phase == .Fight && g.king() is .None
+    run(mut g, 0, 30)
+    assert g.king() is .Some(_)
+    g.enemies[0].hp = 0.0
+    g.tick(0)
+    assert g.phase == .Clear && g.score == 50 && g.pickups.len() == 3
+}
+
+test "the king's leap hurts where he lands, and can be walked away from" {
+    for walk in [0u32, KEY_LEFT] {
+        let g = boss_fight()
+        g.boss = Boss { came: true, left: 0.0 }
+        put_enemy(mut g, .King, 120.0, 0.0)
+        let left: u32 = 0
+        while !(g.boss.act is .Leap) { g.tick(0); left += 1; assert left < 200 }
+        assert !g.can_hit(g.enemies[0])
+        while g.boss.act is .Leap { g.tick(walk) }
+        assert (g.hp < 100.0) == (walk == 0)
+        assert g.enemies.len() == 3
+    }
+}
+
+test "big damage numbers stay short" {
+    assert short(9999.0) == "9999" && short(12500.0) == "12K" && short(25000000.0) == "25M"
+}
+
+test "every text on the cards fits the screen and the font" {
+    let marks: str = MARKS
+    let ok: [u8] = marks
+    for i in 0..STAT_COUNT {
+        assert STATS[i].name.len() <= 14 && text_width(STATS[i].about, 1) <= W - 8
+        let short_enough: str = if STATS[i].brief.len() > 0 { STATS[i].brief.clone() } else { STATS[i].name.clone() }
+        assert short_enough.len() <= 11
+        let line: [u8] = STATS[i].about
+        for c in line {
+            let known: bool = c == ' ' || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+            for m in ok { if m == c { known = true } }
+            assert known
+        }
+    }
+}
+
+test "the health bar never shows more than the maximum" {
+    assert health_label(357.4, 357.4) == "357/357" && health_label(0.2, 100.0) == "1/100"
+}
+
+test "armor helps less and less and never blocks everything" {
+    assert let_through(0.0) == 1.0 && let_through(100.0) == 0.5 && let_through(300.0) == 0.25
+    assert let_through(STATS[ARMOR].hi) > 0.0
+    let g = duel(.Slime, 4.0, 0.0)
+    g.cooldown = 100.0
+    g.stats[REGEN] = 0.0
+    g.stats[ARMOR] = 100.0
+    g.tick(0)
+    assert g.hp == 90.0
+}
+
+test "regen heals over time, faster with more healing, and stops at the maximum" {
+    let g = quiet()
+    g.stats[REGEN] = 0.5
+    g.hp = 50.0
+    run(mut g, 0, 120)
+    assert close_to(g.hp, 51.0)
+    g.stats[HEALING] = 2.0
+    run(mut g, 0, 120)
+    assert close_to(g.hp, 53.0)
+    g.hp = 99.99
+    run(mut g, 0, 60)
+    assert g.hp == 100.0
+}
+
+test "thorns prick whoever touches you, again and again, even while you are safe" {
+    let g = duel(.Brute, 4.0, 0.0)
+    g.cooldown = 1000.0
+    g.safe = 1000.0
+    g.tick(0)
+    assert g.enemies[0].hp == 50.0
+    for _ in 0..30 { g.enemies[0].x = 4.0; g.tick(0) }
+    assert g.enemies[0].hp == 40.0
+    g.stats[ARMOR] = 50.0
+    assert g.thorns() == 20.0
+    let far = duel(.Brute, 90.0, 0.0)
+    far.tick(0)
+    assert far.enemies[0].hp == 60.0
+}
+
+test "the shield blocks a whole hit, then comes back" {
+    let g = duel(.Slime, 4.0, 0.0)
+    g.cooldown = 1000.0
+    grant(mut g, 3)
+    assert g.shields == 1
+    g.tick(0)
+    assert g.hp == 100.0 && g.shields == 0 && g.safe > 0.0
+    g.enemies = []
+    g.to_spawn = 5
+    run(mut g, 0, 11 * 60)
+    assert g.shields == 0
+    run(mut g, 0, 2 * 60)
+    assert g.shields == 1
+    run(mut g, 0, 20 * 60)
+    assert g.shields == 1
+}
+
+test "with heart rush, hearts at full health go above it and fade after the rush" {
+    let g = quiet()
+    g.pickups.push(Pickup { loot: .Heart, x: 3.0, y: 0.0, life: 60.0 })
+    run(mut g, 0, 5)
+    assert g.pickups.len() == 1 && g.hp == 100.0
+    grant(mut g, 4)
+    run(mut g, 0, 5)
+    assert g.pickups.len() == 0 && g.hp == 120.0 && g.armor() == 40.0
+    eat_heart(mut g)
+    assert g.hp == 130.0
+    run(mut g, 0, 7 * 60)
+    assert g.hp == 130.0
+    run(mut g, 0, 10 * 60)
+    assert g.hp == 100.0 && g.armor() == 0.0
+}
+
+/// A quiet fight with ability `i`, one brute at `x`, and a sword that stays still.
+priv fn with_ability(i: u64, x: f32) -> Game {
+    let g = duel(.Brute, x, 0.0)
+    choose_ability(mut g, i)
+    g.cooldown = 1000.0
+    g.stats[THORNS] = 0.0
+    g
+}
+
+test "after the class you choose an ability, with keys or mouse" {
+    let g = Game.new(3)
+    choose_class(mut g, 0)
+    assert g.phase == .Start && g.card_count() == 3
+    run(mut g, 0, 30)
+    g.tick(KEY_RIGHT)
+    g.tick(0)
+    g.tick(KEY_ABILITY)
+    assert g.phase == .Fight && g.ability == .Blast && g.charges == 1
+    let m = Game.new(3)
+    choose_class(mut m, 0)
+    let b: Box = card_box(2, 3)
+    run(mut m, 0, 30)
+    m.point(b.x + 5, b.y + 5)
+    m.tick(KEY_CLICK)
+    assert m.phase == .Fight && m.ability == .Slow
+}
+
+test "a dash goes its full length through enemies, unhurt, and hits each once" {
+    let g = with_ability(0, 40.0)
+    g.tick(KEY_RIGHT | KEY_ABILITY)
+    while g.dash > 0.0 { g.tick(KEY_RIGHT) }
+    assert g.x > 74.0 && g.x < 95.0
+    assert g.hp == 100.0 && g.enemies[0].hp == 35.0
+    assert g.charges == 0
+    let x: f32 = g.x
+    g.enemies = []
+    g.to_spawn = 5
+    g.tick(0)
+    g.tick(KEY_ABILITY)
+    assert g.dash == 0.0 && g.x == x
+    run(mut g, 0, 4 * 60)
+    assert g.charges == 1
+}
+
+test "holding space dashes once, and saved dashes can follow each other" {
+    let g = with_ability(0, 170.0)
+    g.stats[DASH_COUNT] = 1.5
+    g.charges = g.most_charges()
+    assert g.charges == 2
+    run(mut g, KEY_ABILITY, 30)
+    assert g.charges == 1
+    g.tick(0)
+    g.tick(KEY_ABILITY)
+    assert g.charges == 0 && g.dash > 0.0
+}
+
+test "a shockwave hits, throws back and stuns those in reach" {
+    let g = with_ability(1, 50.0)
+    put_enemy(mut g, .Slime, 150.0, 0.0)
+    g.tick(KEY_ABILITY)
+    assert g.enemies[0].hp == 30.0 && g.enemies[1].hp == 20.0
+    run(mut g, 0, 40)
+    let x: f32 = g.enemies[0].x
+    assert x > 55.0 && g.enemies[1].x < 150.0
+    run(mut g, 0, 10)
+    assert std.f32.abs(g.enemies[0].x - x) < 0.5
+    run(mut g, 0, 120)
+    assert g.enemies[0].x < x - 5.0
+}
+
+test "slow time slows enemies but not you, and can't be started again while it lasts" {
+    let normal = with_ability(2, 150.0)
+    let slow = with_ability(2, 150.0)
+    slow.tick(KEY_ABILITY)
+    normal.tick(0)
+    assert slow.attack_speed() > normal.attack_speed()
+    run(mut slow, KEY_UP, 120)
+    run(mut normal, KEY_UP, 120)
+    assert slow.y == normal.y
+    assert 150.0 - slow.enemies[0].x < (150.0 - normal.enemies[0].x) * 0.7
+    run(mut slow, KEY_UP, 70)
+    assert slow.slow == 0.0 && slow.charges == 0 && slow.charge_in > 10.0
+}
+
+test "only the chosen ability's stats are offered" (seed: u64) {
+    let g = menu_after(1, seed.to_u32() + 1)
+    let seen: bool = false
+    for _ in 0..40 {
+        deal(mut g)
+        for o in g.offers {
+            let s: Source = STATS[o.stat].source
+            assert s == .Always || s == .Sword || s == .Dash
+            if s is .Dash { seen = true }
+        }
+    }
+    assert seen
+}
+
+/// A quiet fight as class `i`, facing right, with a brute at (`x`, 0) and no crits or luck.
+priv fn as_class(i: u64, x: f32) -> Game {
+    let g = duel(.Brute, x, 0.0)
+    choose_class(mut g, i)
+    choose_ability(mut g, 0)
+    g.stats[REGEN] = 0.0
+    g.stats[CRIT_CHANCE] = 0.0
+    g.stats[KNOCKBACK] = 0.0
+    g.stats[DAMAGE] = 10.0
+    g.stats[THORNS] = 0.0
+    g.stats[ECHO_CHANCE] = 0.0
+    g.stats[ORB_PULL] = 0.0
+    g.stats[DODGE] = 0.0
+    g
+}
+
+/// Lets exactly one attack happen, and everything it sent out arrive.
+priv fn one_attack(mut g: Game) {
+    g.cooldown = 0.0
+    attack(mut g)
+    for _ in 0..200 { run_shots(mut g) }
+}
+
+test "the game starts by choosing a class, and X goes back to it" {
+    let g = Game.new(3)
+    assert g.phase == .Class && g.card_count() == 4
+    run(mut g, 0, 30)
+    g.tick(KEY_LEFT)
+    g.tick(0)
+    g.tick(KEY_OK)
+    assert g.phase == .Start && g.weapon == .Dagger && g.hp == 90.0 && g.stat(ATTACK_SPEED) == 5.0
+    run(mut g, 0, 30)
+    g.tick(KEY_SKIP)
+    assert g.phase == .Class && g.cursor == 3
+    run(mut g, 0, 30)
+    g.tick(KEY_LEFT)
+    g.tick(0)
+    g.tick(KEY_OK)
+    assert g.weapon == .Staff && g.stat(ATTACK_SPEED) == 0.9 && g.stat(CRIT_CHANCE) == 0.05
+}
+
+test "the next run has the last class and ability highlighted" {
+    let g = begun(4)
+    choose_class(mut g, 2)
+    choose_ability(mut g, 1)
+    g.hp = 1.0
+    hurt(mut g, 50.0)
+    run(mut g, 0, 60)
+    g.tick(KEY_OK)
+    assert g.phase == .Class && g.cursor == 2
+    choose_class(mut g, 2)
+    assert g.cursor == 1
+}
+
+test "every class starts within the limits of its stats and only gets its own weapon's cards" (seed: u64) {
+    for c in 0..CLASSES.len() {
+        for ix in 0..STAT_COUNT {
+            let v: f32 = start_value(CLASSES[c], ix)
+            assert v >= STATS[ix].lo && v <= STATS[ix].hi
+        }
+        let g = menu_after(1, seed.to_u32() + 1)
+        g.weapon = CLASSES[c]
+        for _ in 0..30 {
+            deal(mut g)
+            for o in g.offers {
+                let s: Source = STATS[o.stat].source
+                assert s == .Always || s == .Dash || s == CLASSES[c]
+            }
+        }
+    }
+}
+
+test "a sword swing hits harder for every other enemy in it" {
+    let g = as_class(0, 30.0)
+    put_enemy(mut g, .Brute, 30.0, 10.0)
+    put_enemy(mut g, .Brute, 30.0, -10.0)
+    one_attack(mut g)
+    for i in 0u64..3 { assert close_to(g.enemies[i].hp, 48.0) }
+}
+
+test "an arrow pierces, loses power, and never hits anyone twice" {
+    let g = as_class(1, 40.0)
+    put_enemy(mut g, .Brute, 70.0, 0.0)
+    put_enemy(mut g, .Brute, 100.0, 0.0)
+    one_attack(mut g)
+    assert close_to(g.enemies[0].hp, 50.0) && close_to(g.enemies[1].hp, 52.5) && g.enemies[2].hp == 60.0
+    assert g.shots.len() == 0
+}
+
+test "the fastest arrow doesn't fly over a bat" {
+    let g = as_class(1, 300.0)
+    put_enemy(mut g, .Bat, 90.0, 0.0)
+    g.stats[ARROW_SPEED] = STATS[ARROW_SPEED].hi
+    g.enemies[1].hp = 50.0
+    one_attack(mut g)
+    assert g.enemies[1].hp == 40.0
+}
+
+test "arrows split once, at the first hit, and the new ones are weaker" {
+    let g = as_class(1, 40.0)
+    g.stats[SPLIT] = 3.0
+    g.stats[PIERCE] = 0.0
+    g.cooldown = 0.0
+    attack(mut g)
+    assert g.shots.len() == 1
+    let most: u64 = 0
+    for _ in 0..60 {
+        run_shots(mut g)
+        most = std.num.max(most, g.shots.len())
+        for s in g.shots { assert s.splits || s.power == 0.5 }
+    }
+    assert most == 3 && close_to(g.enemies[0].hp, 50.0)
+}
+
+test "arrows curve towards an enemy off to the side" {
+    let straight = as_class(1, 100.0)
+    straight.enemies[0].y = 24.0
+    straight.stats[HOMING] = 5.0
+    let curved = as_class(1, 100.0)
+    curved.enemies[0].y = 24.0
+    curved.stats[HOMING] = 200.0
+    let arrow = Shot { kind: .Arrow, x: 0.0, y: 0.0, vx: 260.0, left: 150.0 }
+    straight.shots.push(arrow)
+    curved.shots.push(arrow)
+    for _ in 0..60 { run_shots(mut straight); run_shots(mut curved) }
+    assert straight.enemies[0].hp == 60.0 && curved.enemies[0].hp == 50.0
+}
+
+test "an orb explodes on touch and hurts less towards the edge" {
+    let g = as_class(2, 60.0)
+    put_enemy(mut g, .Slime, 60.0, 30.0)
+    put_enemy(mut g, .Slime, 60.0, 90.0)
+    one_attack(mut g)
+    assert close_to(g.enemies[0].hp, 50.0)
+    assert g.enemies[1].hp > 10.1 && g.enemies[1].hp < 16.1
+    assert g.enemies[2].hp == 20.0
+}
+
+test "an echo explodes again a moment later" {
+    let g = as_class(2, 60.0)
+    g.stats[ECHO_CHANCE] = 2.0
+    one_attack(mut g)
+    assert close_to(g.enemies[0].hp, 30.0) && g.shots.len() == 0
+}
+
+test "a flying orb pulls enemies towards it" {
+    let g = as_class(2, 100.0)
+    put_enemy(mut g, .Slime, 50.0, 35.0)
+    g.stats[ORB_PULL] = 60.0
+    g.shots.push(Shot { kind: .Orb, x: 0.0, y: 0.0, vx: 110.0, left: 150.0 })
+    for _ in 0..25 { run_shots(mut g) }
+    assert g.enemies[1].y < 32.0
+}
+
+test "a stab hits a whole line but nothing beside it" {
+    let g = as_class(3, 24.0)
+    put_enemy(mut g, .Slime, 34.0, 4.0)
+    put_enemy(mut g, .Slime, 14.0, 26.0)
+    g.stats[FIRST_STRIKE] = 0.0
+    one_attack(mut g)
+    assert g.enemies[0].hp == 50.0 && g.enemies[1].hp == 10.0 && g.enemies[2].hp == 20.0
+}
+
+test "the first strike hurts more, then the combo builds up until it is lost" {
+    let g = as_class(3, 24.0)
+    g.stats[COMBO_POWER] = 0.5
+    g.stats[COMBO_MAX] = 2.0
+    one_attack(mut g)
+    assert g.enemies[0].hp == 40.0 && g.combo == 1
+    one_attack(mut g)
+    assert g.enemies[0].hp == 25.0
+    one_attack(mut g)
+    assert g.enemies[0].hp == 5.0 && g.combo == 2
+    g.enemies[0].x = 200.0
+    run(mut g, 0, 80)
+    assert g.combo == 0
+}
+
+test "a dodge avoids the whole hit and keeps the shield" {
+    let g = as_class(3, 100.0)
+    g.stats[DODGE] = 1.0
+    g.shields = 1
+    hurt(mut g, 50.0)
+    assert g.hp == 90.0 && g.shields == 1 && g.safe > 0.0
+    // Nobody else dodges.
+    g.weapon = .Sword
+    g.shields = 0
+    hurt(mut g, 50.0)
+    assert g.hp < 90.0
+}

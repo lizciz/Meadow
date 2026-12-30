@@ -1,0 +1,152 @@
+/// The choices between waves: which cards are offered, what picking one does, and where things sit
+/// on screen (shared by the mouse handling here and the drawing in `render.blood`).
+namespace meadow
+
+pub const GOOD_CARDS: u64 = 4
+pub const BAD_CARDS: u64 = 3
+
+@derive(Copy, Eq, Show)
+pub struct Box { pub x: i32, pub y: i32, pub w: i32, pub h: i32 }
+
+pub fn Box.holds(b: Box, x: i32, y: i32) -> bool { x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h }
+
+/// Card `i` of `n`, centered as a row. Five of them have to be narrower to fit.
+pub fn card_box(i: u64, n: u64) -> Box {
+    let count: i32 = n.to_i32()
+    let wide: i32 = if n > 4 { 68 } else { 86 }
+    let left: i32 = (W - count * (wide + 6) + 6) / 2
+    Box { x: left + i.to_i32() * (wide + 6), y: 38, w: wide, h: 74 }
+}
+
+pub fn card_under(n: u64, x: i32, y: i32) -> Option<u64> {
+    for i in 0..n { if card_box(i, n).holds(x, y) { return .Some(i) } }
+    .None
+}
+
+/// The re-roll button; it makes room for the skip button on the sacrifice screen.
+pub fn reroll_box(phase: Phase) -> Box { Box { x: if phase is .Sacrifice { 94 } else { 145 }, y: 130, w: 94, h: 15 } }
+
+pub const SKIP_BOX: Box = Box { x: 196, y: 130, w: 94, h: 15 }
+
+/// Cards on the current screen.
+pub fn Game.card_count(g: Game) -> u64 { match g.phase { .Class => CLASSES.len(), .Start => ABILITIES.len(), .Gift => EFFECTS.len(), _ => g.offers.len() } }
+
+pub fn open_menu(mut g: Game) {
+    if is_boss_wave(g.wave) {
+        enter(mut g, .Gift)
+        g.offers = []
+        g.cursor = 0
+        g.say(EPIC)
+        return
+    }
+    open_choices(mut g)
+}
+
+/// Takes effect `i` as the reward for a boss.
+pub fn take_gift(mut g: Game, i: u64) {
+    grant(mut g, i)
+    g.say(GIFT)
+    open_choices(mut g)
+}
+
+priv fn open_choices(mut g: Game) {
+    if g.wave % SACRIFICE_EVERY == 0 {
+        enter(mut g, .Sacrifice)
+        deal(mut g)
+        // Nothing left to give up? Then go straight to the upgrades.
+        if g.offers.len() > 0 { return }
+    }
+    open_upgrades(mut g, 1)
+}
+
+priv fn open_upgrades(mut g: Game, picks: u32) {
+    g.picks = picks
+    enter(mut g, .Upgrade)
+    deal(mut g)
+    if g.offers.len() == 0 { next_wave(mut g) }
+}
+
+/// Deals fresh cards for the current screen, never two for the same stat, and only for stats you have.
+pub fn deal(mut g: Game) {
+    let good: bool = g.phase is .Upgrade
+    let want: u64 = if good { GOOD_CARDS } else { BAD_CARDS }
+    let left: Vec<u64> = []
+    for i in 0..STAT_COUNT { if g.owns(STATS[i].source) { left.push(i) } }
+    let cards: Vec<Offer> = []
+    while left.len() > 0 && cards.len() < want {
+        let at: u64 = (roll(mut g) * left.len().to_f32()).to_u64()
+        let ix: u64 = left[at]
+        left[at] = left[left.len() - 1]
+        left.truncate(left.len() - 1)
+        let tier: Tier = if good { Tier.pick(roll(mut g)) } else { .Common }
+        if offer(ix, g.stat(ix), tier, good) is .Some(o) { cards.push(o) }
+    }
+    g.offers = move cards
+    g.cursor = 0
+    for i in 0..g.offers.len() { if g.offers[i].tier is .Epic { g.say(EPIC) } }
+}
+
+/// Applies card `i` and moves on.
+pub fn take_offer(mut g: Game, i: u64) {
+    if i >= g.offers.len() { return }
+    let o: Offer = g.offers[i]
+    g.stats[o.stat] = o.to
+    if o.stat == MAX_HEALTH {
+        // More health arrives filled; less only cuts what no longer fits.
+        if o.to > o.from { g.hp += o.to - o.from } else { g.hp = std.f32.min(g.hp, o.to) }
+    }
+    if g.phase is .Sacrifice {
+        g.say(OFFERING)
+        open_upgrades(mut g, 2)
+        return
+    }
+    g.say(PICK)
+    g.picks -= 1
+    if g.picks == 0 { next_wave(mut g); return }
+    // A second pick comes from the cards that are left.
+    let rest: Vec<Offer> = []
+    for j in 0..g.offers.len() { if j != i { rest.push(g.offers[j]) } }
+    g.offers = move rest
+    g.cursor = 0
+    g.phase_t = 0.0
+}
+
+pub fn reroll(mut g: Game) {
+    if g.rerolls == 0 { g.say(DENIED); return }
+    g.rerolls -= 1
+    g.say(ROLL)
+    deal(mut g)
+}
+
+pub fn menu_input(mut g: Game, pressed: u32) {
+    let n: u64 = g.card_count()
+    if n == 0 { return }
+    if pressed & (KEY_LEFT | KEY_RIGHT) != 0 { g.say(MOVE) }
+    if pressed & KEY_LEFT != 0 { g.cursor = (g.cursor + n - 1) % n }
+    if pressed & KEY_RIGHT != 0 { g.cursor = (g.cursor + 1) % n }
+    let ok: bool = pressed & (KEY_OK | KEY_ABILITY) != 0
+    let click: bool = pressed & KEY_CLICK != 0
+    let x: i32 = g.mouse_x
+    let y: i32 = g.mouse_y
+    if g.phase is .Start && pressed & KEY_SKIP != 0 {
+        for i in 0..CLASSES.len() { if CLASSES[i] == g.weapon { g.cursor = i } }
+        g.say(MOVE)
+        enter(mut g, .Class)
+        return
+    }
+    if g.phase is .Class | .Start | .Gift {
+        // Everything is on the table, so there is nothing to re-roll.
+        let i: u64 = if ok { g.cursor } else if click { card_under(n, x, y) ?? n } else { n }
+        if i == n { return }
+        match g.phase { .Class => choose_class(mut g, i), .Start => choose_ability(mut g, i), _ => take_gift(mut g, i) }
+        return
+    }
+    if pressed & KEY_REROLL != 0 || (click && reroll_box(g.phase).holds(x, y)) { reroll(mut g); return }
+    if g.phase is .Sacrifice && (pressed & KEY_SKIP != 0 || (click && SKIP_BOX.holds(x, y))) {
+        g.say(MOVE)
+        open_upgrades(mut g, 1)
+        return
+    }
+    if ok { take_offer(mut g, g.cursor); return }
+    if click && card_under(n, x, y) is .Some(i) { take_offer(mut g, i) }
+}
