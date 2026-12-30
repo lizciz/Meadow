@@ -28,7 +28,10 @@ so damage grows exponentially over up to 60 jumps.
 
 ---
 
-## Phase 1: Balance
+## Phase 1: Balance (done)
+
+Measured in the WebAssembly build with 200 burning enemies and a heavy build: about 0.25 ms per tick and
+0.7 ms per frame, of 16.7 ms available. No grid needed.
 
 **Bite rate.** One curve shared by fire, poison and later bleed. The stat `x` starts at 0.4 and a step adds 0.1:
 

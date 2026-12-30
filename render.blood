@@ -700,8 +700,8 @@ pub fn draw(g: Game, mut px: [u32]) {
     items.push(Item { depth: hy, x: hx, y: hy, what: .Hero })
 
     for h in g.pickups {
-        // Blink during the last three seconds.
-        if h.life > 3.0 || (h.life * 6.0).to_i32() % 2 == 0 {
+        // Blink before disappearing.
+        if h.life > BLINK_TIME || (h.life * 6.0).to_i32() % 2 == 0 {
             let x: i32 = cam.sx(h.x)
             let y: i32 = cam.sy(h.y)
             let bob: i32 = (std.f32.sin(h.life * 4.0) * 2.0).to_i32()
@@ -801,7 +801,7 @@ priv fn hud(mut px: [u32], g: Game) {
     // Blocks ready, under the shield's icon.
     if g.owned[3] { text(mut px, "${g.shields}", 83, 34, 1, if g.shields > 0 { 0xb4f5e8 } else { 0x7d8794 }) }
     if g.king() is .Some(k) {
-        let part: f32 = std.f32.clamp(g.enemies[k].hp / (Kind.King.max_hp() * toughness(g.wave)), 0.0, 1.0)
+        let part: f32 = std.f32.clamp(g.enemies[k].hp / king_health(g.wave), 0.0, 1.0)
         rect(mut px, 91, 202, 202, 9, 0x231f36)
         rect(mut px, 92, 203, 200, 7, 0x24344f)
         rect(mut px, 92, 203, (200.0 * part).to_i32(), 7, 0x4f9be0)
@@ -906,10 +906,10 @@ priv fn draw_frame(mut px: [u32], s: Source, tag: view str, b: Box, chosen: bool
 priv fn draw_gifts(mut px: [u32], g: Game) {
     text_mid(mut px, "THE KING IS DEAD", 8, 2, 0xf4e3a1)
     text_mid(mut px, "TAKE ONE OF HIS POWERS", 24, 1, 0xffffff)
-    let n: u64 = EFFECTS.len()
-    for i in 0..n { draw_power(mut px, EFFECTS[i], if g.owned[i] { "STRONGER" } else { "NEW" }, card_box(i, n), i == g.cursor) }
-    let about: view str = if g.owned[g.cursor] { "YOU HAVE THIS. ALL ITS STATS GET BETTER" } else { EFFECTS[g.cursor].about() }
-    text_mid(mut px, about, 122, 1, 0xf4e3a1)
+    let gifts: Vec<u64> = g.gifts()
+    let n: u64 = gifts.len()
+    for i in 0..n { draw_power(mut px, EFFECTS[gifts[i]], "NEW", card_box(i, n), i == g.cursor) }
+    if g.cursor < n { text_mid(mut px, EFFECTS[gifts[g.cursor]].about(), 122, 1, 0xf4e3a1) }
 }
 
 /// Every class as you will see it in the meadow, next to its weapon.
@@ -947,10 +947,10 @@ priv fn draw_offers(mut px: [u32], g: Game) {
     let bad: bool = g.phase is .Sacrifice
     if bad {
         text_mid(mut px, "MAKE A SACRIFICE", 8, 2, BAD)
-        text_mid(mut px, "WORSEN ONE STAT TO CHOOSE TWO UPGRADES", 24, 1, 0xffffff)
+        text_mid(mut px, "WORSEN ONE STAT TO CHOOSE ONE MORE UPGRADE", 24, 1, 0xffffff)
     } else {
         text_mid(mut px, "CHOOSE AN UPGRADE", 8, 2, 0xffffff)
-        text_mid(mut px, if g.picks > 1 { "YOU HAVE 2 PICKS" } else { "WAVE ${g.wave} CLEARED" }, 24, 1, 0xf4e3a1)
+        text_mid(mut px, if g.picks > 1 { "YOU HAVE ${g.picks} PICKS" } else { "WAVE ${g.wave} CLEARED" }, 24, 1, 0xf4e3a1)
     }
     let n: u64 = g.offers.len()
     for i in 0..n { draw_card(mut px, g.offers[i], card_box(i, n), i == g.cursor) }
@@ -963,6 +963,7 @@ priv fn draw_offers(mut px: [u32], g: Game) {
 /// Every stat you have, with those the highlighted card is about picked out.
 priv fn draw_stats(mut px: [u32], g: Game) {
     let have: Vec<u64> = []
+    let gifts: Vec<u64> = g.gifts()
     // While you choose a class or an ability, the highlighted one's stats are part of the list.
     let trying: Source = match g.phase { .Class => CLASSES[g.cursor], .Start => ABILITIES[g.cursor], _ => .Always }
     for i in 0..STAT_COUNT {
@@ -985,7 +986,7 @@ priv fn draw_stats(mut px: [u32], g: Game) {
         let y: i32 = top + (k % rows).to_i32() * step
         let lit: bool = match g.phase {
             .Class | .Start => STATS[i].source == trying
-            .Gift => STATS[i].source == EFFECTS[g.cursor]
+            .Gift => g.cursor < gifts.len() && STATS[i].source == EFFECTS[gifts[g.cursor]]
             _ => g.cursor < g.offers.len() && g.offers[g.cursor].stat == i
         }
         let brief: bool = columns == 5 && STATS[i].brief.len() > 0

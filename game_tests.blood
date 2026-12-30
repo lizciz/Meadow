@@ -385,9 +385,8 @@ test "fire bites as often and as hard as its stats say, then goes out" {
     g.stats[BURN_CHANCE] = 1.0
     afflict(mut g, 0)
     for _ in 0..600 { suffer(mut g) }
-    // Twice a second for 3 seconds, 8 damage each.
-    let lost: f32 = 100000.0 - g.enemies[0].hp
-    assert lost > 39.9 && lost < 48.1
+    // After 0.5, 3 and 5.5 of its 6 seconds, 10 damage each.
+    assert g.enemies[0].hp == 99970.0
     assert g.enemies[0].burn <= 0.0
 }
 
@@ -396,10 +395,10 @@ test "hitting a burning enemy starts its fire over but never stacks it" {
     g.stats[BURN_CHANCE] = 1.0
     afflict(mut g, 0)
     for _ in 0..100 { suffer(mut g) }
-    assert g.enemies[0].burn < 1.5
+    assert g.enemies[0].burn < 4.5
     let bite: f32 = g.enemies[0].burn_in
     afflict(mut g, 0)
-    assert g.enemies[0].burn == 3.0 && g.enemies[0].burn_in == bite
+    assert g.enemies[0].burn == 6.0 && g.enemies[0].burn_in == bite
 }
 
 test "fire spreads to enemies close by, with its full time, and no farther" {
@@ -410,7 +409,7 @@ test "fire spreads to enemies close by, with its full time, and no farther" {
     g.stats[BURN_SPREAD] = 1.0
     afflict(mut g, 0)
     for _ in 0..32 { suffer(mut g) }
-    assert g.enemies[1].burn > 2.9 && g.enemies[1].burn > g.enemies[0].burn
+    assert g.enemies[1].burn > 5.9 && g.enemies[1].burn > g.enemies[0].burn
     assert g.enemies[2].burn == 0.0
     g.stats[BURN_SPREAD] = 0.0
     put_enemy(mut g, .Slime, 40.0, 10.0)
@@ -430,7 +429,7 @@ test "a burning enemy leaves a flame that lights others, then dies down" {
     put_enemy(mut g, .Slime, 36.0, 0.0)
     put_enemy(mut g, .Slime, -90.0, 0.0)
     g.tick(0)
-    assert g.enemies[0].burn > 2.9 && g.enemies[1].burn == 0.0
+    assert g.enemies[0].burn > 5.9 && g.enemies[1].burn == 0.0
     run(mut g, 0, 130)
     assert g.flames.len() == 0 || g.enemies.len() < 2
 }
@@ -441,10 +440,10 @@ test "poison stacks up to its limit, a new stack starts the time over, and it we
     for _ in 0..3 { afflict(mut g, 0) }
     assert g.enemies[0].poison == 3.0
     for _ in 0..60 { suffer(mut g) }
-    assert g.enemies[0].poison_t < 1.1
+    assert g.enemies[0].poison_t < 4.1
     for _ in 0..9 { afflict(mut g, 0) }
-    assert g.enemies[0].poison == 5.0 && g.enemies[0].poison_t == 2.0
-    for _ in 0..130 { suffer(mut g) }
+    assert g.enemies[0].poison == 5.0 && g.enemies[0].poison_t == 5.0
+    for _ in 0..310 { suffer(mut g) }
     assert g.enemies[0].poison == 0.0
 }
 
@@ -482,11 +481,12 @@ test "lightning loses power on each jump and hits each enemy once" {
     assert g.bolts.len() == 4
 }
 
-test "jump power past 100% makes lightning grow" {
+test "lightning never grows from jumping" {
+    assert STATS[ZAP_POWER].hi == 1.0
     let g = row(3)
-    g.stats[ZAP_POWER] = 1.5
+    g.stats[ZAP_POWER] = 1.0
     afflict(mut g, 0)
-    assert close_to(g.enemies[2].hp, 60.0 - 22.5)
+    assert close_to(g.enemies[2].hp, 50.0)
 }
 
 test "1.5 bolts act as two, which start at different enemies" {
@@ -545,11 +545,119 @@ test "a boss gives an effect first, then the usual choices" {
     g.tick(0)
     g.tick(KEY_OK)
     assert g.owned[1] && !g.owned[0] && g.phase == .Upgrade
-    // Wave 15 also has a sacrifice, and an effect you own gets stronger instead.
+    // Poison is not offered again, so the second card is now lightning. Wave 15 also has a sacrifice.
     g.wave = 15
     open_menu(mut g)
-    take_gift(mut g, 1)
-    assert g.phase == .Sacrifice && g.stat(POISON_MAX) == 11.0 && g.stat(BURN_TIME) == 3.0
+    assert g.card_count() == 4
+    run(mut g, 0, 30)
+    g.tick(KEY_RIGHT)
+    g.tick(0)
+    g.tick(KEY_OK)
+    assert g.owned[2] && !g.owned[0] && g.phase == .Sacrifice && g.stat(POISON_MAX) == 5.0
+}
+
+test "with every power owned, a boss gives one more upgrade instead" {
+    let g = begun(5)
+    g.owned = [true; 5]
+    g.wave = 5
+    open_menu(mut g)
+    assert g.phase == .Upgrade && g.picks == 2
+    take_offer(mut g, 0)
+    take_offer(mut g, 0)
+    assert g.phase == .Fight
+    // It is used up, and doesn't carry over to the next wave.
+    g.wave = 7
+    open_menu(mut g)
+    assert g.picks == 1
+}
+
+test "bites speed up less and less past one per second, and never reach two" {
+    assert bite_rate(0.4) == 0.4 && bite_rate(1.0) == 1.0
+    let last: f32 = 1.0
+    let gain: f32 = 1.0
+    for i in 1..31 {
+        let now: f32 = bite_rate(1.0 + i.to_f32() * 0.1)
+        assert now > last && now < 2.0 && now - last < gain
+        gain = now - last
+        last = now
+    }
+    // The card tells the real change, not the step.
+    let .Some(o) = offer(POISON_RATE, 2.0, .Epic, true) else { assert false; return }
+    assert shown(POISON_RATE, o.from) == "1.50/S" && shown(POISON_RATE, o.to) == "1.55/S" && o.change() == "+3%"
+}
+
+test "fire and poison never bite more than twice a second, however often you hit" {
+    for effect in [0u64, 1u64] {
+        let g = dummy(effect)
+        g.stats[BURN_CHANCE] = 1.0
+        g.stats[POISON_CHANCE] = 1.0
+        g.stats[BURN_RATE] = STATS[BURN_RATE].hi
+        g.stats[POISON_RATE] = STATS[POISON_RATE].hi
+        // So short that it keeps ending and starting anew.
+        g.stats[BURN_TIME] = 0.1
+        g.stats[POISON_TIME] = 0.1
+        let bites: u32 = 0
+        for _ in 0..600 {
+            afflict(mut g, 0)
+            let before: f32 = g.enemies[0].hp
+            suffer(mut g)
+            if g.enemies[0].hp < before { bites += 1 }
+        }
+        assert bites > 10 && bites <= 20
+    }
+}
+
+test "powers don't crit" {
+    for effect in [0u64, 1u64, 2u64] {
+        let g = dummy(effect)
+        g.stats[CRIT_CHANCE] = 10.0
+        g.stats[BURN_CHANCE] = 1.0
+        g.stats[POISON_CHANCE] = 1.0
+        g.stats[ZAP_CHANCE] = 1.0
+        afflict(mut g, 0)
+        for _ in 0..40 { suffer(mut g) }
+        let lost: f32 = 100000.0 - g.enemies[0].hp
+        assert lost > 0.0 && lost < 11.0
+    }
+}
+
+/// Damage per second a stat reaches with `n` rare cards.
+priv fn after_rares(ix: u64, n: u32) -> f32 {
+    let v: f32 = STATS[ix].base
+    for _ in 0..n { v = std.f32.min(STATS[ix].hi, moved(ix, v, Tier.Rare.steps(), true)) }
+    v
+}
+
+test "24 cards in poison stay below 24 cards in a bow" {
+    let poison: f32 = after_rares(POISON_DAMAGE, 8) * whole(after_rares(POISON_MAX, 8)).to_f32() * bite_rate(after_rares(POISON_RATE, 8))
+    let bow: f32 = start_value(.Bow, DAMAGE) * after_rares(DAMAGE, 12) / STATS[DAMAGE].base
+        * start_value(.Bow, ATTACK_SPEED) * after_rares(ATTACK_SPEED, 12) / STATS[ATTACK_SPEED].base
+    assert poison > bow * 0.2 && poison < bow * 0.7
+}
+
+test "later waves bring more enemies, not stronger ones" {
+    assert wave_size(20) > wave_size(10) && wave_size(999) == 300
+    let g = quiet()
+    g.wave = 34
+    g.to_spawn = 60
+    g.cooldown = 1000000.0
+    g.safe = 1000.0
+    for _ in 0..60 { g.spawn_in = 0.0; g.tick(0) }
+    assert g.enemies.len() > 50
+    for e in g.enemies { assert e.hp == e.kind.max_hp() }
+}
+
+test "only the king comes back tougher, by the same amount each time" {
+    assert king_health(5) == 300.0 && king_health(10) == 600.0 && king_health(20) == 1200.0
+}
+
+test "a heart waits at least half a minute" {
+    let g = duel(.Slime, 34.0, 0.0)
+    g.stats[HEART_CHANCE] = 1.0
+    g.enemies[0].hp = 0.0
+    g.to_spawn = 5
+    run(mut g, 0, 1800)
+    assert g.pickups.len() == 1
 }
 
 priv fn boss_fight() -> Game {

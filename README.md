@@ -8,6 +8,9 @@ upgrades, and then what the space bar does: dash, shockwave or slow time.
 Clear a wave to choose one of four upgrades. Every third wave you may first worsen a stat to choose two.
 Every fifth wave the Slime King comes: get off the red circle before he lands. Beating him gives you
 burn (spreads), poison (stacks), lightning (jumps), a shield or heart rush, each with its own upgrades.
+Waves get harder through more enemies and tougher kinds; a single enemy never gets stronger, except the king.
+
+What comes next is in `PLAN.md`.
 
 In menus: left/right and Space or Enter, or the mouse. R re-rolls the cards, X skips a sacrifice or goes back to
 the classes.

@@ -250,7 +250,7 @@ priv fn stab(mut g: Game, range: f32) {
         let e: Enemy = g.enemies[i]
         if !g.can_hit(e) || !g.in_line(e, range) { continue }
         any = true
-        let unhurt: bool = e.hp >= e.kind.max_hp() * toughness(g.wave) * 0.999
+        let unhurt: bool = e.hp >= (if e.kind is .King { king_health(g.wave) } else { e.kind.max_hp() }) * 0.999
         let damage: f32 = if unhurt { base * (1.0 + g.stat(FIRST_STRIKE)) } else { base }
         land_hit(mut g, i, damage, 1, g.aim_x, g.aim_y)
     }

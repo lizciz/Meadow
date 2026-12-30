@@ -32,6 +32,9 @@ pub struct Boss {
 
 pub fn is_boss_wave(wave: u32) -> bool { wave % BOSS_EVERY == 0 }
 
+/// The king's full health: 300 more on every visit.
+pub fn king_health(wave: u32) -> f32 { Kind.King.max_hp() * std.num.max(1, wave / BOSS_EVERY).to_f32() }
+
 /// Leaps in a row: one for the first boss, two for the next two, and so on, up to four.
 pub fn leaps_in_a_row(wave: u32) -> u32 { std.num.clamp(1 + wave / (BOSS_EVERY * 2), 1, 4) }
 
@@ -51,7 +54,7 @@ pub fn Game.king(g: Game) -> Option<u64> {
 pub fn bring_boss(mut g: Game) {
     g.boss = Boss { came: true, left: REST }
     let (x, y) = edge(mut g)
-    g.enemies.push(Enemy { kind: .King, x, y, hp: Kind.King.max_hp() * toughness(g.wave) })
+    g.enemies.push(Enemy { kind: .King, x, y, hp: king_health(g.wave) })
     g.say(ROAR)
 }
 
@@ -101,7 +104,7 @@ priv fn land(mut g: Game) {
     for side in [-1.0f32, 1.0f32] {
         if g.enemies.len() < MAX_ENEMIES {
             let t: f32 = roll(mut g)
-            g.enemies.push(Enemy { kind: .Slime, x: x + side * 26.0, y: y + 8.0, kx: side * 200.0, hp: Kind.Slime.max_hp() * toughness(g.wave), t })
+            g.enemies.push(Enemy { kind: .Slime, x: x + side * 26.0, y: y + 8.0, kx: side * 200.0, hp: Kind.Slime.max_hp(), t })
         }
     }
     g.boss.leaps -= 1

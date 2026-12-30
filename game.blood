@@ -24,9 +24,14 @@ pub const KEY_CLICK: u32 = 128
 /// Space: use your ability. In menus it picks a card, like Enter.
 pub const KEY_ABILITY: u32 = 256
 
-pub const MAX_ENEMIES: u64 = 90
+pub const MAX_ENEMIES: u64 = 200
 pub const CELL: f32 = 60.0
 pub const HEART_HEAL: f32 = 20.0
+/// Seconds a heart waits for you: long enough to work your way around a crowd. The king's wait longer.
+pub const HEART_LIFE: f32 = 35.0
+pub const KING_HEART_LIFE: f32 = 60.0
+/// Seconds a pickup blinks before it is gone.
+pub const BLINK_TIME: f32 = 5.0
 /// Share of max health restored when a wave is cleared.
 pub const WAVE_HEAL: f32 = 0.2
 pub const START_REROLLS: u32 = 5
@@ -56,9 +61,10 @@ pub struct Enemy {
     pub flash: f32 = 0.0
     /// Animation clock.
     pub t: f32 = 0.0
-    /// Seconds of fire left, and until it bites again.
+    /// Seconds of fire left, until it bites again, and until it may spread again.
     pub burn: f32 = 0.0
     pub burn_in: f32 = 0.0
+    pub spread_in: f32 = 0.0
     /// Stacks of poison, seconds until they wear off, and until they bite again.
     pub poison: f32 = 0.0
     pub poison_t: f32 = 0.0
@@ -195,6 +201,8 @@ pub struct Game {
     /// Highlighted card, and how many upgrades may still be taken.
     pub cursor: u64 = 0
     pub picks: u32 = 0
+    /// Extra picks on the next upgrade screen.
+    pub extra_picks: u32 = 0
     pub mouse_x: i32 = -1
     pub mouse_y: i32 = -1
     /// Keys that were down last tick, so menus react once per press.
@@ -227,7 +235,7 @@ pub fn Kind.max_hp(k: Kind) -> f32 {
     match k { .Slime => 20.0, .Bat => 10.0, .Brute => 60.0, .King => 300.0 }
 }
 
-/// Health lost when this touches you, before the wave's bonus.
+/// Health lost when this touches you, before armor.
 pub fn Kind.damage(k: Kind) -> f32 {
     match k { .Slime => 20.0, .Bat => 15.0, .Brute => 35.0, .King => 28.0 }
 }
@@ -249,25 +257,17 @@ pub fn Kind.points(k: Kind) -> u32 {
     match k { .Slime => 1, .Bat => 2, .Brute => 5, .King => 50 }
 }
 
-// How waves get harder.
+// How waves get harder: more enemies, sooner after each other, and of tougher kinds. One enemy never
+// gets stronger; only the king does, because there is only one of him.
 
 /// How many enemies a wave has. A boss brings only half as many along.
 pub fn wave_size(wave: u32) -> u32 {
-    let n: u32 = std.num.min(150, 7 + wave * 4)
+    let n: u32 = std.num.min(300, 8 + wave * 5)
     if is_boss_wave(wave) { n / 2 } else { n }
 }
 
 /// Seconds between spawns.
-pub fn spawn_gap(wave: u32) -> f32 { std.f32.max(0.1, 1.0 / (1.0 + (wave - 1).to_f32() * 0.17)) }
-
-/// Enemy health multiplier. It compounds, because upgrades do too.
-pub fn toughness(wave: u32) -> f32 { std.f32.pow(1.13, (wave - 1).to_f32()) }
-
-/// Enemy damage multiplier.
-pub fn menace(wave: u32) -> f32 { 1.0 + (wave - 1).to_f32() * 0.07 }
-
-/// Enemy speed multiplier.
-pub fn haste(wave: u32) -> f32 { std.f32.min(1.9, 1.0 + (wave - 1).to_f32() * 0.04) }
+pub fn spawn_gap(wave: u32) -> f32 { std.f32.max(0.06, 1.0 / (1.0 + (wave - 1).to_f32() * 0.22)) }
 
 pub fn length(x: f32, y: f32) -> f32 { std.f32.sqrt(x * x + y * y) }
 
@@ -493,7 +493,7 @@ priv fn spawn(mut g: Game) {
     let bats: f32 = if g.wave < 2 { 0.0 } else { 0.28 }
     let kind: Kind = if what < brutes { .Brute } else if what < brutes + bats { .Bat } else { .Slime }
     let t: f32 = roll(mut g)
-    g.enemies.push(Enemy { kind, x, y, hp: kind.max_hp() * toughness(g.wave), t })
+    g.enemies.push(Enemy { kind, x, y, hp: kind.max_hp(), t })
 }
 
 /// Takes health from enemy `i` and shows the number. The dead stay in place until `bury`, so nobody's
@@ -501,7 +501,7 @@ priv fn spawn(mut g: Game) {
 pub fn wound(mut g: Game, i: u64, amount: f32, crit: bool, source: Source) {
     let e: Enemy = g.enemies[i]
     e.hp -= amount
-    // Fire and poison bite too often to flash white each time.
+    // Fire and poison show in their own colors instead of flashing white.
     if source is .Always | .Lightning { e.flash = 0.12 }
     g.enemies[i] = e
     if g.pops.len() < 80 { g.pops.push(Pop { x: e.x, y: e.y, life: 0.6, amount, crit, source }) }
@@ -527,7 +527,7 @@ priv fn king_falls(mut g: Game, e: Enemy) {
     burst(mut g, e.x, e.y, 70, 0x4f9be0)
     burst(mut g, e.x, e.y, 30, 0xf4c84a)
     for side in [-14.0f32, 0.0f32, 14.0f32] {
-        g.pickups.push(Pickup { loot: .Heart, x: e.x + side, y: e.y, life: 30.0 })
+        g.pickups.push(Pickup { loot: .Heart, x: e.x + side, y: e.y, life: KING_HEART_LIFE })
     }
 }
 
@@ -541,7 +541,7 @@ priv fn slain(mut g: Game, e: Enemy) {
     let luck: f32 = g.stat(HEART_CHANCE)
     // Brutes are worth the trouble.
     if e.kind is .Brute { luck = luck * 5.0 }
-    if roll(mut g) < luck { g.pickups.push(Pickup { loot: .Heart, x: e.x, y: e.y, life: 14.0 }) }
+    if roll(mut g) < luck { g.pickups.push(Pickup { loot: .Heart, x: e.x, y: e.y, life: HEART_LIFE }) }
     if roll(mut g) < REROLL_CHANCE { g.pickups.push(Pickup { loot: .Reroll, x: e.x + 6.0, y: e.y, life: 60.0 }) }
 }
 
@@ -557,7 +557,7 @@ priv fn move_enemies(mut g: Game) {
         let dx: f32 = g.x - e.x
         let dy: f32 = g.y - e.y
         let d: f32 = std.f32.max(length(dx, dy), 0.01)
-        let speed: f32 = e.kind.speed() * haste(g.wave) * pace
+        let speed: f32 = e.kind.speed() * pace
         // The king stands still to crouch, and `run_boss` moves him through the air.
         if e.kind is .King && !(g.boss.act is .Walk) { g.enemies[i] = e; continue }
         // Slimes hop: they only travel during the airborne half of their cycle.

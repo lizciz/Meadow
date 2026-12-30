@@ -99,7 +99,10 @@ pub enum Step {
 
 /// How a value is written on screen.
 @derive(Copy, Eq, Show)
-pub enum Unit { Plain, Count, PerSecond, Percent, Degrees, Seconds }
+pub enum Unit { Plain, Count, PerSecond, Percent, Degrees, Seconds
+    /// Bites per second, after `bite_rate`.
+    Bites
+}
 
 pub struct Stat {
     pub name: str
@@ -113,7 +116,7 @@ pub struct Stat {
     pub source: Source = .Always
     /// True when a smaller number is what the player wants.
     pub lower_is_better: bool = false
-    /// Limits exist only where going further would break the game or do nothing.
+    /// Limits exist where going further would break the game, do nothing, or run away from everything else.
     pub lo: f32
     pub hi: f32
 }
@@ -138,25 +141,25 @@ pub const STATS: [Stat; 77] = [
     Stat { name: "THORNS", about: "DAMAGE TO ENEMIES THAT TOUCH YOU. 50 ARMOR DOUBLES IT", base: 10.0, step: 0.8, lo: 0.5, hi: 1000000.0 },
     Stat { name: "HEALING", about: "STRENGTH OF ALL HEALING: HEARTS AND REGEN AND CLEARED WAVES", base: 1.0, step: 0.25, unit: .Percent, lo: 0.1, hi: 100.0 },
     Stat { name: "BURN CHANCE", about: "CHANCE THAT A HIT SETS FIRE. ON A BURNING ENEMY IT STARTS THE TIME OVER", base: 0.35, step: 0.12, how: .Plus, unit: .Percent, source: .Burn, lo: 0.0, hi: 1.0 },
-    Stat { name: "BURN DAMAGE", about: "DAMAGE EACH TIME FIRE BITES", base: 8.0, step: 0.6, source: .Burn, lo: 0.5, hi: 1000000.0 },
-    Stat { name: "BURN SPEED", about: "HOW OFTEN FIRE BITES. EACH BITE CAN ALSO SPREAD", base: 2.0, step: 0.3, unit: .PerSecond, source: .Burn, lo: 0.2, hi: 60.0 },
-    Stat { name: "BURN TIME", about: "HOW LONG AN ENEMY BURNS", base: 3.0, step: 0.25, unit: .Seconds, source: .Burn, lo: 0.3, hi: 60.0 },
-    Stat { name: "FIRE SPREAD", about: "CHANCE PER BITE THAT FIRE JUMPS TO EACH ENEMY CLOSE BY", base: 0.12, step: 0.06, how: .Plus, unit: .Percent, source: .Burn, lo: 0.0, hi: 1.0 },
+    Stat { name: "BURN DAMAGE", about: "DAMAGE EACH TIME FIRE BITES", base: 10.0, step: 0.2, source: .Burn, lo: 0.5, hi: 1000000.0 },
+    Stat { name: "BURN SPEED", about: "HOW OFTEN FIRE BITES. PAST 1 EACH STEP HELPS LESS AND IT NEVER REACHES 2", base: 0.4, step: 0.1, how: .Plus, unit: .Bites, source: .Burn, lo: 0.2, hi: 4.0 },
+    Stat { name: "BURN TIME", about: "HOW LONG AN ENEMY BURNS", base: 6.0, step: 0.25, unit: .Seconds, source: .Burn, lo: 2.0, hi: 60.0 },
+    Stat { name: "FIRE SPREAD", about: "CHANCE EVERY HALF SECOND THAT FIRE JUMPS TO EACH ENEMY CLOSE BY", base: 0.12, step: 0.06, how: .Plus, unit: .Percent, source: .Burn, lo: 0.0, hi: 1.0 },
     Stat { name: "FLAME TIME", about: "HOW LONG FIRE STAYS ON THE GROUND WHERE A BURNING ENEMY DIED", base: 2.0, step: 0.3, unit: .Seconds, source: .Burn, lo: 0.2, hi: 60.0 },
     Stat { name: "POISON CHANCE", brief: "PSN CHANCE", about: "CHANCE THAT A HIT ADDS POISON", base: 0.7, step: 0.1, how: .Plus, unit: .Percent, source: .Poison, lo: 0.0, hi: 1.0 },
-    Stat { name: "POISON PER HIT", brief: "PSN PER HIT", about: "STACKS ADDED AT ONCE. ROUNDS TO THE NEAREST WHOLE NUMBER", base: 1.0, step: 0.5, how: .Plus, unit: .Count, source: .Poison, lo: 1.0, hi: 1000.0 },
-    Stat { name: "MAX POISON", brief: "MAX PSN", about: "MOST STACKS ONE ENEMY CAN HAVE", base: 5.0, step: 3.0, how: .Plus, unit: .Count, source: .Poison, lo: 1.0, hi: 10000.0 },
-    Stat { name: "POISON DAMAGE", brief: "PSN DAMAGE", about: "DAMAGE EACH TIME POISON BITES FOR EVERY STACK", base: 3.0, step: 0.6, source: .Poison, lo: 0.1, hi: 1000000.0 },
-    Stat { name: "POISON SPEED", brief: "PSN SPEED", about: "HOW OFTEN POISON BITES", base: 2.0, step: 0.3, unit: .PerSecond, source: .Poison, lo: 0.2, hi: 60.0 },
-    Stat { name: "POISON TIME", brief: "PSN TIME", about: "HOW LONG POISON LASTS. A NEW STACK STARTS IT OVER", base: 2.0, step: 0.12, unit: .Seconds, source: .Poison, lo: 0.3, hi: 20.0 },
+    Stat { name: "POISON PER HIT", brief: "PSN PER HIT", about: "STACKS ADDED AT ONCE. ROUNDS TO THE NEAREST WHOLE NUMBER", base: 1.0, step: 0.25, how: .Plus, unit: .Count, source: .Poison, lo: 1.0, hi: 5.0 },
+    Stat { name: "MAX POISON", brief: "MAX PSN", about: "MOST STACKS ONE ENEMY CAN HAVE", base: 5.0, step: 1.0, how: .Plus, unit: .Count, source: .Poison, lo: 1.0, hi: 25.0 },
+    Stat { name: "POISON DAMAGE", brief: "PSN DAMAGE", about: "DAMAGE EACH TIME POISON BITES FOR EVERY STACK", base: 3.0, step: 0.2, source: .Poison, lo: 0.1, hi: 1000000.0 },
+    Stat { name: "POISON SPEED", brief: "PSN SPEED", about: "HOW OFTEN POISON BITES. PAST 1 EACH STEP HELPS LESS AND IT NEVER REACHES 2", base: 0.4, step: 0.1, how: .Plus, unit: .Bites, source: .Poison, lo: 0.2, hi: 4.0 },
+    Stat { name: "POISON TIME", brief: "PSN TIME", about: "HOW LONG POISON LASTS. A NEW STACK STARTS IT OVER", base: 5.0, step: 0.12, unit: .Seconds, source: .Poison, lo: 2.0, hi: 20.0 },
     Stat { name: "ZAP CHANCE", about: "CHANCE THAT A HIT CALLS LIGHTNING. PAST 100 IT CAN CALL IT TWICE", base: 0.3, step: 0.1, how: .Plus, unit: .Percent, source: .Lightning, lo: 0.0, hi: 5.0 },
-    Stat { name: "ZAP DAMAGE", about: "DAMAGE OF LIGHTNING BEFORE YOUR WEAPON ADDS TO IT", base: 6.0, step: 0.35, source: .Lightning, lo: 0.5, hi: 1000000.0 },
+    Stat { name: "ZAP DAMAGE", about: "DAMAGE OF LIGHTNING BEFORE YOUR WEAPON ADDS TO IT", base: 6.0, step: 0.2, source: .Lightning, lo: 0.5, hi: 1000000.0 },
     Stat { name: "ZAP SHARE", about: "SHARE OF YOUR OWN DAMAGE ADDED TO LIGHTNING", base: 0.4, step: 0.15, how: .Plus, unit: .Percent, source: .Lightning, lo: 0.0, hi: 100.0 },
-    Stat { name: "JUMP POWER", about: "DAMAGE KEPT ON EACH JUMP. PAST 100 IT GROWS INSTEAD", base: 0.7, step: 0.08, how: .Plus, unit: .Percent, source: .Lightning, lo: 0.1, hi: 2.0 },
-    Stat { name: "ZAP JUMPS", about: "HOW MANY TIMES LIGHTNING JUMPS. ROUNDS TO THE NEAREST WHOLE NUMBER", base: 3.0, step: 1.0, how: .Plus, unit: .Count, source: .Lightning, lo: 0.0, hi: 60.0 },
-    Stat { name: "ZAP BOLTS", about: "SEPARATE BOLTS EACH TIME. ROUNDS TO THE NEAREST WHOLE NUMBER", base: 1.0, step: 0.25, unit: .Count, source: .Lightning, lo: 1.0, hi: 20.0 },
+    Stat { name: "JUMP POWER", about: "SHARE OF ITS DAMAGE LIGHTNING KEEPS ON EACH JUMP", base: 0.7, step: 0.08, how: .Plus, unit: .Percent, source: .Lightning, lo: 0.1, hi: 1.0 },
+    Stat { name: "ZAP JUMPS", about: "HOW MANY TIMES LIGHTNING JUMPS. ROUNDS TO THE NEAREST WHOLE NUMBER", base: 3.0, step: 1.0, how: .Plus, unit: .Count, source: .Lightning, lo: 0.0, hi: 12.0 },
+    Stat { name: "ZAP BOLTS", about: "SEPARATE BOLTS EACH TIME. ROUNDS TO THE NEAREST WHOLE NUMBER", base: 1.0, step: 0.25, unit: .Count, source: .Lightning, lo: 1.0, hi: 5.0 },
     Stat { name: "ZAP RANGE", about: "HOW FAR LIGHTNING CAN JUMP", base: 60.0, step: 0.2, source: .Lightning, lo: 15.0, hi: 400.0 },
-    Stat { name: "ZAP REPEATS", about: "TIMES ONE BOLT CAN HIT THE SAME ENEMY. ROUNDS TO THE NEAREST", base: 1.0, step: 0.25, unit: .Count, source: .Lightning, lo: 1.0, hi: 20.0 },
+    Stat { name: "ZAP REPEATS", about: "TIMES ONE BOLT CAN HIT THE SAME ENEMY. ROUNDS TO THE NEAREST", base: 1.0, step: 0.25, unit: .Count, source: .Lightning, lo: 1.0, hi: 3.0 },
     Stat { name: "MAX SHIELDS", about: "HITS YOUR SHIELD CAN STORE UP TO BLOCK. ROUNDS TO THE NEAREST", base: 1.0, step: 0.25, how: .Plus, unit: .Count, source: .Shield, lo: 1.0, hi: 10.0 },
     Stat { name: "SHIELD WAIT", about: "TIME UNTIL ONE BLOCK COMES BACK", base: 12.0, step: 0.12, unit: .Seconds, source: .Shield, lower_is_better: true, lo: 3.0, hi: 60.0 },
     Stat { name: "EXTRA HEALTH", brief: "EXTRA HP", about: "HOW FAR HEARTS CAN TAKE YOU ABOVE YOUR MAX HEALTH", base: 0.3, step: 0.1, how: .Plus, unit: .Percent, source: .Hearts, lo: 0.05, hi: 10.0 },
@@ -268,6 +271,10 @@ priv fn count(v: f32) -> str {
 /// The whole number a `Count` stat works as: 1.5 already acts as 2.
 pub fn whole(v: f32) -> u32 { std.f32.floor(v + 0.5).to_u32() }
 
+/// Bites per second for a fire or poison speed stat. Up to one per second it is the stat itself; above
+/// that every step helps less, and it never reaches two.
+pub fn bite_rate(v: f32) -> f32 { if v <= 1.0 { v } else { 2.0 - 1.0 / v } }
+
 priv fn percent(v: f32) -> str {
     let tenths: u64 = std.f32.round(v * 1000.0).to_u64()
     if tenths % 10 == 0 || tenths >= 1000 { "${tenths / 10}%" } else { "${tenths / 10}.${tenths % 10}%" }
@@ -280,6 +287,7 @@ pub fn shown(ix: u64, v: f32) -> str {
         .Count => count(v)
         .Degrees => "${std.f32.round(v).to_u64()}"
         .PerSecond => "${number(v)}/S"
+        .Bites => "${number(bite_rate(v))}/S"
         .Seconds => "${number(v)}S"
         .Percent => percent(v)
     }
@@ -290,7 +298,9 @@ pub fn Offer.change(o: Offer) -> str {
     if STATS[o.stat].how is .Plus && STATS[o.stat].unit is .Count {
         return if o.rises() { "+${count(o.to - o.from)}" } else { "-${count(o.from - o.to)}" }
     }
-    let by: f32 = if STATS[o.stat].how is .Plus { o.to - o.from } else { o.to / o.from - 1.0 }
+    // For these the step says little; what counts is how much more often it bites.
+    let by: f32 = if STATS[o.stat].unit is .Bites { bite_rate(o.to) / bite_rate(o.from) - 1.0 }
+        else if STATS[o.stat].how is .Plus { o.to - o.from } else { o.to / o.from - 1.0 }
     if by >= 0.0 { "+${percent(tidy(by))}" } else { "-${percent(tidy(0.0 - by))}" }
 }
 

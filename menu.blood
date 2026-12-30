@@ -29,10 +29,12 @@ pub fn reroll_box(phase: Phase) -> Box { Box { x: if phase is .Sacrifice { 94 } 
 pub const SKIP_BOX: Box = Box { x: 196, y: 130, w: 94, h: 15 }
 
 /// Cards on the current screen.
-pub fn Game.card_count(g: Game) -> u64 { match g.phase { .Class => CLASSES.len(), .Start => ABILITIES.len(), .Gift => EFFECTS.len(), _ => g.offers.len() } }
+pub fn Game.card_count(g: Game) -> u64 { match g.phase { .Class => CLASSES.len(), .Start => ABILITIES.len(), .Gift => g.gifts().len(), _ => g.offers.len() } }
 
 pub fn open_menu(mut g: Game) {
     if is_boss_wave(g.wave) {
+        // Every power is unique. With none left, the reward is one more upgrade.
+        if g.gifts().len() == 0 { g.extra_picks = 1; open_choices(mut g); return }
         enter(mut g, .Gift)
         g.offers = []
         g.cursor = 0
@@ -60,7 +62,8 @@ priv fn open_choices(mut g: Game) {
 }
 
 priv fn open_upgrades(mut g: Game, picks: u32) {
-    g.picks = picks
+    g.picks = picks + g.extra_picks
+    g.extra_picks = 0
     enter(mut g, .Upgrade)
     deal(mut g)
     if g.offers.len() == 0 { next_wave(mut g) }
@@ -138,7 +141,7 @@ pub fn menu_input(mut g: Game, pressed: u32) {
         // Everything is on the table, so there is nothing to re-roll.
         let i: u64 = if ok { g.cursor } else if click { card_under(n, x, y) ?? n } else { n }
         if i == n { return }
-        match g.phase { .Class => choose_class(mut g, i), .Start => choose_ability(mut g, i), _ => take_gift(mut g, i) }
+        match g.phase { .Class => choose_class(mut g, i), .Start => choose_ability(mut g, i), _ => take_gift(mut g, g.gifts()[i]) }
         return
     }
     if pressed & KEY_REROLL != 0 || (click && reroll_box(g.phase).holds(x, y)) { reroll(mut g); return }

@@ -52,7 +52,7 @@ pub fn mend(mut g: Game) {
     }
 }
 
-/// The hero takes a hit, before the wave's bonus, armor and shield.
+/// The hero takes a hit, before armor and shield.
 pub fn hurt(mut g: Game, pain: f32) {
     let px: f32 = g.x
     let py: f32 = g.y
@@ -65,7 +65,7 @@ pub fn hurt(mut g: Game, pain: f32) {
         g.say(BLOCK)
         burst(mut g, px, py, 14, Source.Shield.color())
     } else {
-        g.hp = std.f32.max(0.0, g.hp - pain * menace(g.wave) * let_through(g.armor()))
+        g.hp = std.f32.max(0.0, g.hp - pain * let_through(g.armor()))
         g.shake = 0.2
         burst(mut g, px, py, 10, 0xe8384f)
         if g.hp > 0.0 { g.say(HURT) }

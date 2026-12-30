@@ -3,10 +3,11 @@
 /// `stats.blood`, which join the upgrade cards once you own the power.
 ///
 /// - Burn never stacks, but it spreads: to enemies close by, and through flames left where one died.
+///   It spreads on a clock of its own, however fast it bites.
 /// - Poison stacks and never spreads. Only your own hits add it, and it wears off quickly.
 /// - Lightning strikes at once and jumps. It is the only one that borrows damage from your weapon.
 ///
-/// All three can crit.
+/// None of them can crit. Fire and poison bite at most twice a second (see `bite_rate`).
 namespace meadow
 
 pub const EFFECTS: [Source; 5] = [.Burn, .Poison, .Lightning, .Shield, .Hearts]
@@ -16,6 +17,10 @@ pub const MAX_ZAPS: u32 = 40
 pub const MOST_DAMAGE: f32 = 1000000000000.0
 /// How close, edge to edge, fire can jump from one enemy to another.
 pub const SPREAD_GAP: f32 = 16.0
+/// Seconds between two chances to spread.
+pub const SPREAD_EVERY: f32 = 0.5
+/// Seconds from catching fire or poison until the first bite.
+pub const FIRST_BITE: f32 = 0.5
 pub const FLAME_RADIUS: f32 = 8.0
 pub const MAX_FLAMES: u64 = 80
 pub const BOLT_TIME: f32 = 0.16
@@ -64,28 +69,28 @@ pub fn Game.owns(g: Game, s: Source) -> bool {
         .Sword | .Bow | .Staff | .Dagger => g.weapon == s }
 }
 
-/// Gives power `i` of `EFFECTS`, or if you have it already, improves all its stats, by as much as an epic card.
+/// Gives power `i` of `EFFECTS`.
 pub fn grant(mut g: Game, i: u64) {
-    if !g.owned[i] {
-        g.owned[i] = true
-        if EFFECTS[i] is .Shield {
-            g.shields = whole(g.stat(SHIELD_MAX))
-            g.shield_in = g.stat(SHIELD_TIME)
-        }
-        return
+    g.owned[i] = true
+    if EFFECTS[i] is .Shield {
+        g.shields = whole(g.stat(SHIELD_MAX))
+        g.shield_in = g.stat(SHIELD_TIME)
     }
-    for ix in 0..STAT_COUNT {
-        if STATS[ix].source == EFFECTS[i] {
-            g.stats[ix] = std.f32.clamp(moved(ix, g.stat(ix), Tier.Epic.steps(), true), STATS[ix].lo, STATS[ix].hi)
-        }
-    }
+}
+
+/// The powers a boss can still give, as positions in `EFFECTS`.
+pub fn Game.gifts(g: Game) -> Vec<u64> {
+    let left: Vec<u64> = []
+    for i in 0..EFFECTS.len() { if !g.owned[i] { left.push(i) } }
+    left
 }
 
 /// Everything your weapon's hit on enemy `i` brings along.
 pub fn afflict(mut g: Game, i: u64) {
     if g.owned[0] && roll(mut g) < g.stat(BURN_CHANCE) { ignite(mut g, i) }
     if g.owned[1] && roll(mut g) < g.stat(POISON_CHANCE) {
-        if g.enemies[i].poison <= 0.0 { g.enemies[i].poison_in = 1.0 / g.stat(POISON_RATE) }
+        // The wait since its last bite still counts, so poisoning it anew can't make it bite sooner.
+        if g.enemies[i].poison <= 0.0 { g.enemies[i].poison_in = std.f32.max(FIRST_BITE, g.enemies[i].poison_in) }
         let most: f32 = whole(g.stat(POISON_MAX)).to_f32()
         g.enemies[i].poison = std.f32.min(most, g.enemies[i].poison + whole(g.stat(POISON_STACKS)).to_f32())
         g.enemies[i].poison_t = g.stat(POISON_TIME)
@@ -102,7 +107,11 @@ pub fn afflict(mut g: Game, i: u64) {
 
 /// Sets enemy `i` on fire for the full time, or starts the time over if it burns already.
 priv fn ignite(mut g: Game, i: u64) {
-    if g.enemies[i].burn <= 0.0 { g.enemies[i].burn_in = 1.0 / g.stat(BURN_RATE); g.say(SIZZLE) }
+    if g.enemies[i].burn <= 0.0 {
+        g.enemies[i].burn_in = std.f32.max(FIRST_BITE, g.enemies[i].burn_in)
+        g.enemies[i].spread_in = SPREAD_EVERY
+        g.say(SIZZLE)
+    }
     g.enemies[i].burn = g.stat(BURN_TIME)
 }
 
@@ -178,9 +187,8 @@ priv fn zap(mut g: Game, first: u64) {
         if g.bolts.len() < 120 { g.bolts.push(Bolt { x0: x, y0: y, x1: e.x, y1: e.y, life: BOLT_TIME }) }
         x = e.x
         y = e.y
-        let (damage, crit) = roll_crit(mut g, power)
-        wound(mut g, at, damage, crit, .Lightning)
-        power = std.f32.min(MOST_DAMAGE, power * g.stat(ZAP_POWER))
+        wound(mut g, at, power, false, .Lightning)
+        power = power * g.stat(ZAP_POWER)
         let .Some(next) = next_target(g, at, visits.view_of(), most) else { return }
         at = next
     }
@@ -191,32 +199,31 @@ pub fn suffer(mut g: Game) {
     walk_through_flames(mut g)
     for i in 0..g.enemies.len() {
         let e: Enemy = g.enemies[i]
+        // These run on after the effect ends; see `afflict`.
+        e.burn_in = std.f32.max(0.0, e.burn_in - DT)
+        e.poison_in = std.f32.max(0.0, e.poison_in - DT)
+        g.enemies[i] = e
         if e.hp > 0.0 && e.burn > 0.0 {
-            e.burn_in -= DT
+            e.spread_in -= DT
             let bite: bool = e.burn_in <= 0.0
-            if bite { e.burn_in += 1.0 / g.stat(BURN_RATE) }
+            let jump: bool = e.spread_in <= 0.0
+            if bite { e.burn_in = 1.0 / bite_rate(g.stat(BURN_RATE)) }
+            if jump { e.spread_in += SPREAD_EVERY }
             g.enemies[i] = e
-            if bite {
-                let (damage, crit) = roll_crit(mut g, g.stat(BURN_DAMAGE))
-                wound(mut g, i, damage, crit, .Burn)
-                spread(mut g, i)
-            }
+            if bite { wound(mut g, i, g.stat(BURN_DAMAGE), false, .Burn) }
+            if jump { spread(mut g, i) }
             // Counted down last, so a kill by the final bite still leaves a flame.
             if g.enemies[i].hp > 0.0 { g.enemies[i].burn -= DT }
         }
         e = g.enemies[i]
         if e.hp > 0.0 && e.poison > 0.0 {
             e.poison_t -= DT
-            e.poison_in -= DT
             let stacks: f32 = e.poison
             let bite: bool = e.poison_in <= 0.0
-            if bite { e.poison_in += 1.0 / g.stat(POISON_RATE) }
+            if bite { e.poison_in = 1.0 / bite_rate(g.stat(POISON_RATE)) }
             if e.poison_t <= 0.0 { e.poison = 0.0 }
             g.enemies[i] = e
-            if bite {
-                let (damage, crit) = roll_crit(mut g, g.stat(POISON_DAMAGE) * stacks)
-                wound(mut g, i, damage, crit, .Poison)
-            }
+            if bite { wound(mut g, i, g.stat(POISON_DAMAGE) * stacks, false, .Poison) }
         }
     }
 }
