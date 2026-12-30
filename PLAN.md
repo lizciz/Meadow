@@ -1,7 +1,54 @@
 # Plan: balance, new enemies, special upgrades
 
-From the playtest of 2026-12-30. Each phase ends playable, with tests passing and a fresh
-`dist/meadow.html`. Playtest between phases; the numbers here are starting points.
+## After the playtest of 2026-12-31: small numbers, armor, slow scaling
+
+This replaces what the rest of this file says about armor, damage steps and enemies that never get stronger.
+
+- **Upgrades add instead of multiplying** for all damage, health, regen, thorns and attack speed. A step is a
+  share of what your class started with, so the knight's damage goes 10, 12, 14 and so on. Multiplying upgrades
+  were why the late game got easy.
+- **Enemies gain the same every wave:** 5% health and 4% armor, counted from the wave their kind first comes
+  in, and 2% damage, counted from wave 1. The king still gains 300 health per visit. The numbers are `TOUGHER`, `HARDER` and
+  `FIERCER` in `enemies.blood`.
+- **Armor takes its number off every hit**, for you and for them, but a quarter always gets through. You start with
+  5 (knight), 2 (rogue), 1 (archer) or 0 (mage), and a card gives 1, 1.5 or 2.
+- **Fire, poison and bleeding ignore armor.** So do a snail's puddles.
+- **Beetles** come from wave 9: 12 health, 8 armor. Boars, snails, orcs and the king have some armor too.
+- **Limits:** crits past 100% add instead of multiplying, cleave counts 10 enemies, combo and pierce power have
+  lower limits, and one hit does at most 999.
+
+What the bots say now: the middle bot of a build gets to wave 15 to 31, where nearly all of them used to reach 31.
+From wave 25 on an average hit does 10 to 80, and the biggest of a run is usually 100 to 600. **Still open:** a build all in on
+weapon damage can still outgrow the enemies after wave 31 (all but the mage). `TOUGHER` is the first number to try.
+
+From the playtest of 2026-12-30. All nine phases are built. The text below is the plan as it was made;
+where the game differs, the list below is right, and the section above goes before both. The numbers have only been tried by bots, so playtest them.
+
+## What changed while building
+
+- **Merged:** Conduit is part of Tearing Field. Rooted Fury and Rooted Life are one special, Deep Roots.
+- **Bolder, to be worth a boss:** Heavy Draw also comes every 5th shot, because an archer hardly ever pauses.
+  Hunter's Focus brings 15% crit chance, Shadowstep 15% dodge and 5 sure stabs, Patience 8% per hit and 75%
+  crit damage. Bleed drains 8% per bite, Stand Ground gives 10 armor per stack, Panic has a 40% chance,
+  Static Shock 30% for 0.6 s.
+- **Parry** sends balls back instead of destroying them, and the knight swings at balls by himself.
+- **Combustion** needs 3 stacks of poison, or poison would never get to build up.
+- **No "excludes":** no two specials turned out to need it.
+- **Boars and orcs** do half damage when merely touched; the full number is for the charge and the hammer.
+- **Wave budget** is 16 + 10w + w²/2 (a slime costs 2), and kinds with a real attack get more common over time.
+
+## What the bots say (phase 9)
+
+`report.blood` plays 160 runs with simple bots. At the end of phase 9:
+
+- No class and no power build runs away from the others. Fire, poison and lightning together do 20 to 37%
+  of the damage in a build made for them.
+- Weapon builds waste 43 to 49% of their damage on enemies that were nearly dead, power builds 22 to 29%. So
+  bigger damage steps would add little, and the **normal weapon upgrades stay as they are**.
+- Heart chance stays at 4%: waves now have fewer but tougher enemies than after phase 1.
+- **Still open:** in most builds, more than half the bots reach wave 31, where the report stops.
+  Whoever gets past wave 20 is rarely in danger. Bigger waves only made it longer, not harder. New bosses, or
+  kinds that come after wave 16, are the likely answer.
 
 ## Why fire and poison exploded
 
@@ -93,7 +140,7 @@ this can't creep back. Rewrite the "jump power past 100%" test.
 
 **Expect:** late waves will be too easy until phases 2 to 4, because 20-health slimes die in one hit.
 
-## Phase 2: Enemy groundwork, swarm and charger
+## Phase 2: Enemy groundwork, swarm and charger (done)
 
 - One `ENEMIES` table (health, damage, speed, radius, knockback, points, first wave, cost, group size)
   replaces the separate `match` functions in `Kind`.
@@ -132,7 +179,7 @@ holds 64, so budget about one per enemy and special.
 **Tests, per enemy:** the attack can be dodged by walking once the warning starts; it hurts if you stand
 still; stun cancels it.
 
-## Phase 5: The special upgrade system
+## Phase 5: The special upgrade system (done)
 
 - A `SPECIALS` table: name, text, icon, class (or any), what it **needs**, what it **excludes**.
   `owned` becomes one flag per special.
@@ -149,7 +196,7 @@ still; stun cancels it.
 
 "Mine" marks my suggestions; the rest are your ideas, some adjusted.
 
-### Phase 6: Weapons
+### Phase 6: Weapons (done)
 
 | Class | Special | Effect |
 |---|---|---|
@@ -168,7 +215,7 @@ still; stun cancels it.
 
 Bleed suits the new enemies: weak against slimes, strong against orcs.
 
-### Phase 7: Effects and survival
+### Phase 7: Effects and survival (done)
 
 | Special | Needs | Effect |
 |---|---|---|
@@ -180,7 +227,7 @@ Bleed suits the new enemies: weak against slimes, strong against orcs.
 | Rebirth | | Once per run: return with half health, a shockwave and 3 s of safety. Never offered again |
 | Glass Cannon (mine) | | +60% damage, 40% less max health |
 
-### Phase 8: Force field and standing still
+### Phase 8: Force field and standing still (done)
 
 | Special | Needs | Effect |
 |---|---|---|
@@ -203,7 +250,7 @@ specials never trigger specials.
 **Tests, per special:** it does what its text says; it is never offered without what it needs, or
 twice. Extend the existing "any build survives long random play" test to random sets of specials.
 
-## Phase 9: Tuning
+## Phase 9: Tuning (done)
 
 - A headless report: simple bots play each class with several builds and print wave reached and damage by
   source. It finds outliers; it does not replace playtesting.

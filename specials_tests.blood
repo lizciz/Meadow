@@ -1,0 +1,404 @@
+namespace meadow
+
+/// Class `c` with special `i`, on open ground, with a brute at (`x`, 0). No crits, no luck.
+priv fn having(c: u64, i: u64, x: f32) -> Game {
+    let g = as_class(c, x)
+    g.coming = [Batch { kind: .Slime, n: 5 }]
+    g.spawn_in = 1000.0
+    grant(mut g, i)
+    g.stats[CRIT_CHANCE] = 0.0
+    g.stats[DODGE] = 0.0
+    g
+}
+
+test "a boss offers three different specials you may have, with one of your class and at most one follow-up" (seed: u64) {
+    let g = menu_after(5, seed.to_u32() + 1)
+    for round in 0u32..12 {
+        g.wave = 5 + round * 5
+        open_menu(mut g)
+        if g.phase is .Upgrade { return }
+        let mine: bool = false
+        let left: bool = false
+        for i in 0..SPECIAL_COUNT { if g.may_get(i) && SPECIALS[i].class == g.weapon { left = true } }
+        let follows: u32 = 0
+        for k in 0..g.gifts.len() {
+            let i: u64 = g.gifts[k]
+            assert g.may_get(i) && !g.has(i)
+            if SPECIALS[i].needs != NONE { assert g.has(SPECIALS[i].needs) }
+            if SPECIALS[i].class == g.weapon { mine = true }
+            if is_follow_up(i) { follows += 1 }
+            for j in 0..k { assert g.gifts[j] != i }
+        }
+        assert follows <= 1 && mine == left
+        take_gift(mut g, g.gifts[0])
+    }
+}
+
+test "a boss's choice has one re-roll of its own, which shows three others" (seed: u64) {
+    let g = menu_after(5, seed.to_u32() + 1)
+    let before: Vec<u64> = g.gifts.clone()
+    reroll(mut g)
+    assert g.rerolls == START_REROLLS && g.gift_rolls == 0 && g.gifts.len() == 3
+    for i in g.gifts { assert !before.contains(i) }
+    let after: Vec<u64> = g.gifts.clone()
+    reroll(mut g)
+    for k in 0u64..3 { assert g.gifts[k] == after[k] }
+    // It is not saved for the next boss either.
+    take_gift(mut g, g.gifts[0])
+    g.wave = 10
+    open_menu(mut g)
+    assert g.gift_rolls == 1
+}
+
+test "stats of a special are only offered once you own it" (seed: u64) {
+    let g = menu_after(1, seed.to_u32() + 1)
+    g.weapon = .Bow
+    for _ in 0..60 { deal(mut g); for o in g.offers { assert STATS[o.stat].needs == NONE } }
+    grant(mut g, SP_SPLIT)
+    let seen: bool = false
+    for _ in 0..60 {
+        deal(mut g)
+        for o in g.offers {
+            assert STATS[o.stat].needs == NONE || STATS[o.stat].needs == SP_SPLIT
+            if o.stat == SPLIT { seen = true }
+        }
+    }
+    assert seen
+}
+
+test "parry waits for wave 8, patience for those who seldom crit" {
+    let g = begun(3)
+    g.wave = 5
+    assert !g.may_get(SP_PARRY) && g.may_get(SP_PATIENCE)
+    g.wave = 10
+    g.stats[CRIT_CHANCE] = 0.8
+    assert g.may_get(SP_PARRY) && !g.may_get(SP_PATIENCE)
+}
+
+test "split shot starts with two new arrows; without it nothing splits" {
+    for own in [false, true] {
+        let g = as_class(1, 40.0)
+        if own { grant(mut g, SP_SPLIT) }
+        g.stats[PIERCE] = 0.0
+        g.cooldown = 0.0
+        attack(mut g)
+        let most: u64 = 0
+        for _ in 0..30 { run_shots(mut g); most = std.num.max(most, g.shots.len()) }
+        assert most == (if own { 2 } else { 1 })
+    }
+}
+
+test "volatile lets effects crit, once" {
+    let g = having(0, SP_VOLATILE, 60.0)
+    g.owned[SP_BURN] = true
+    g.stats[BURN_CHANCE] = 1.0
+    g.stats[CRIT_CHANCE] = 5.0
+    g.stats[CRIT_DAMAGE] = 2.0
+    afflict(mut g, 0, 1.0)
+    for _ in 0..40 { suffer(mut g) }
+    assert g.enemies[0].hp == 40.0
+}
+
+test "crits build up a hunter's focus, which is lost after a while" {
+    let g = having(1, SP_FOCUS, 60.0)
+    g.enemies[0].hp = 100000.0
+    g.stats[CRIT_CHANCE] = 1.0
+    for _ in 0..8 { one_attack(mut g) }
+    assert g.focus == 5 && close_to(g.damage(), 15.0)
+    for _ in 0..181 { run_specials(mut g) }
+    assert g.focus == 0 && g.damage() == 10.0
+}
+
+test "a heavy arrow comes after a pause and every fifth shot, and pierces everyone at full power" {
+    let g = having(1, SP_HEAVY, 40.0)
+    for i in 1i32..5 { put_enemy(mut g, .Brute, 40.0 + i.to_f32() * 22.0, 0.0) }
+    g.idle = 2.0
+    one_attack(mut g)
+    for e in g.enemies { assert close_to(e.hp, 30.0) }
+    let heavy: u32 = 0
+    for _ in 0..10 {
+        g.cooldown = 0.0
+        attack(mut g)
+        if g.shots[g.shots.len() - 1].heavy { heavy += 1 }
+        g.shots = []
+        for i in 0u64..5 { g.enemies[i].hp = 60.0 }
+    }
+    assert heavy == 2
+}
+
+test "an orbiting orb explodes on touch and comes back" {
+    let g = having(2, SP_ORBIT, 34.0)
+    g.cooldown = 100000.0
+    let n: u32 = 0
+    while g.enemies[0].hp == 60.0 { g.enemies[0].x = 34.0; g.enemies[0].y = 0.0; g.tick(0); n += 1; assert n < 200 }
+    assert close_to(g.enemies[0].hp, 54.0) && (g.orbit_in[0] > 1.9 || g.orbit_in[1] > 1.9)
+    g.enemies[0].x = 170.0
+    run(mut g, 0, 130)
+    assert g.orbit_in[0] <= 0.0 && g.orbit_in[1] <= 0.0
+}
+
+test "a cluster throws out small orbs, for at most two rounds" {
+    for rounds in [1.0f32, 2.0f32] {
+        let g = having(2, SP_CLUSTER, 60.0)
+        g.stats[CLUSTER_ROUNDS] = rounds
+        g.stats[CLUSTER_ORBS] = 3.0
+        g.shots.push(Shot { kind: .Orb, x: 150.0, y: 0.0, vx: 100.0, left: 1.0 })
+        let made: u64 = 0
+        for _ in 0..120 {
+            let before: u64 = g.shots.len()
+            run_shots(mut g)
+            if g.shots.len() > before { made += g.shots.len() - before + 1 }
+            for s in g.shots { assert s.round <= 2 && s.power <= 1.0 }
+        }
+        assert g.shots.len() == 0 && made >= (if rounds == 1.0 { 3 } else { 9 }) && made <= 14
+    }
+}
+
+test "a singularity hangs still, pulls hard, then explodes" {
+    let g = having(2, SP_SINGULARITY, 60.0)
+    put_enemy(mut g, .Slime, 60.0, 45.0)
+    g.shots.push(Shot { kind: .Orb, x: 40.0, y: 0.0, vx: 110.0, left: 100.0 })
+    for _ in 0..20 { run_shots(mut g) }
+    assert g.enemies[0].hp == 60.0 && g.shots[0].hang > 0.0
+    for _ in 0..30 { run_shots(mut g) }
+    assert g.shots.len() == 0 && g.enemies[0].hp == 50.0 && g.enemies[1].y < 30.0
+}
+
+test "knives fly three times as far, hit for 70% and keep up the combo" {
+    let g = having(3, SP_KNIFE, 85.0)
+    g.stats[FIRST_STRIKE] = 0.0
+    g.stats[COMBO_POWER] = 0.5
+    one_attack(mut g)
+    assert close_to(g.enemies[0].hp, 53.0) && g.combo == 1
+    one_attack(mut g)
+    assert close_to(g.enemies[0].hp, 42.5) && g.combo == 2
+    // Pierces one enemy for every 10 of stab width.
+    put_enemy(mut g, .Brute, 60.0, 0.0)
+    put_enemy(mut g, .Brute, 35.0, 0.0)
+    one_attack(mut g)
+    assert g.enemies[2].hp < 60.0 && g.enemies[1].hp < 60.0 && close_to(g.enemies[0].hp, 42.5)
+}
+
+test "bleeding takes a share of full health, and less from the king" {
+    let g = having(3, SP_BLEED, 60.0)
+    put_enemy(mut g, .Orc, 100.0, 0.0)
+    put_enemy(mut g, .King, 150.0, 0.0)
+    for i in 0u64..3 { g.enemies[i].bleed = BLEED_TIME; g.enemies[i].bleed_in = 0.5 }
+    for _ in 0..40 { suffer(mut g) }
+    assert close_to(g.enemies[0].hp, 60.0 * 0.92) && close_to(g.enemies[1].hp, 220.0 * 0.92) && close_to(g.enemies[2].hp, 300.0 * 0.98)
+    for _ in 0..400 { suffer(mut g) }
+    assert close_to(g.enemies[0].hp, 60.0 * 0.6)
+}
+
+test "a dodge makes the next five stabs crit" {
+    let g = having(3, SP_SHADOW, 24.0)
+    assert start_value(.Dagger, DODGE) < 0.13
+    g.stats[DODGE] = 1.0
+    g.stats[CRIT_DAMAGE] = 2.0
+    g.stats[COMBO_POWER] = 0.0
+    g.stats[FIRST_STRIKE] = 0.0
+    g.enemies[0].hp = 1000.0
+    hurt(mut g, 10.0)
+    for _ in 0..6 { one_attack(mut g) }
+    assert g.enemies[0].hp == 1000.0 - 5.0 * 20.0 - 10.0
+}
+
+test "every fourth swing sends a wave that hits everyone in its way once" {
+    let g = having(0, SP_WAVE, 30.0)
+    put_enemy(mut g, .Brute, 90.0, 0.0)
+    put_enemy(mut g, .Brute, 130.0, 10.0)
+    put_enemy(mut g, .Brute, 90.0, 70.0)
+    g.stats[CLEAVE] = 0.0
+    for _ in 0..3 { one_attack(mut g) }
+    assert g.enemies[1].hp == 60.0
+    one_attack(mut g)
+    assert g.enemies[1].hp == 50.0 && g.enemies[2].hp == 50.0 && g.enemies[3].hp == 60.0
+}
+
+test "a knight who can parry swings at balls and sends them back; others get hit" {
+    for own in [false, true] {
+        let g = as_class(0, 170.0)
+        if own { grant(mut g, SP_PARRY) }
+        g.balls = [Ball { x: 60.0, y: 0.0, vx: 0.0 - BALL_SPEED, vy: 0.0, life: 6.0 }]
+        run(mut g, 0, 70)
+        assert (g.hp == 100.0) == own
+        if own { assert g.balls.len() == 0 && g.enemies[0].hp == 60.0 - BALL_BACK }
+    }
+}
+
+test "an executioner finishes the weak at once, and hits a weak king twice as hard" {
+    let g = having(0, SP_EXECUTE, 60.0)
+    put_enemy(mut g, .King, 100.0, 0.0)
+    wound(mut g, 0, 47.0, false, .Always)
+    assert g.enemies[0].hp == 13.0
+    wound(mut g, 0, 2.0, false, .Burn)
+    assert g.enemies[0].hp == 0.0
+    g.enemies[1].hp = 70.0
+    wound(mut g, 1, 13.0, false, .Always)
+    assert g.enemies[1].hp == 59.0
+    wound(mut g, 1, 11.0, false, .Always)
+    assert g.enemies[1].hp == 41.0
+}
+
+test "lightning stuns, but the same enemy only after a pause" {
+    let g = having(0, SP_STATIC, 60.0)
+    g.owned[SP_LIGHTNING] = true
+    g.stats[ZAP_CHANCE] = 1.0
+    g.enemies[0].hp = 1000000.0
+    let still: u32 = 0
+    g.cooldown = 1000000.0
+    g.safe = 1000000.0
+    for _ in 0..1200 {
+        g.zaps = 0
+        afflict(mut g, 0, 1.0)
+        if g.enemies[0].stun > 0.0 { still += 1 }
+        g.tick(0)
+    }
+    assert still > 150 && still < 400
+}
+
+test "catching fire makes some run away" {
+    let g = having(0, SP_PANIC, 60.0)
+    g.owned[SP_BURN] = true
+    g.stats[BURN_CHANCE] = 1.0
+    g.stats[BURN_SPREAD] = 0.0
+    g.cooldown = 100000.0
+    g.enemies = []
+    for i in 0i32..100 { put_enemy(mut g, .Slime, 90.0, i.to_f32() * 2.0 - 100.0) }
+    for i in 0u64..100 { afflict(mut g, i, 1.0) }
+    let scared: u32 = 0
+    for e in g.enemies { if e.fear > 0.0 { scared += 1 } }
+    assert scared > 22 && scared < 58
+    let one = having(0, SP_PANIC, 60.0)
+    one.cooldown = 100000.0
+    one.enemies[0].fear = 1.0
+    run(mut one, 0, 50)
+    assert one.enemies[0].x > 65.0
+}
+
+test "setting fire to a poisoned enemy blows its poison up" {
+    let g = having(0, SP_COMBUST, 60.0)
+    g.owned[SP_BURN] = true
+    g.owned[SP_POISON] = true
+    g.stats[BURN_CHANCE] = 1.0
+    g.stats[POISON_CHANCE] = 0.0
+    put_enemy(mut g, .Brute, 90.0, 0.0)
+    put_enemy(mut g, .Brute, 160.0, 0.0)
+    g.enemies[0].poison = 2.0
+    afflict(mut g, 0, 1.0)
+    assert g.enemies[0].poison == 2.0 && g.enemies[1].hp == 60.0
+    g.enemies[0].poison = 3.0
+    afflict(mut g, 0, 1.0)
+    // 3 stacks of 3 damage, 5 bites' worth.
+    assert g.enemies[0].poison == 0.0 && g.enemies[0].hp == 15.0 && g.enemies[1].hp == 15.0 && g.enemies[2].hp == 60.0
+}
+
+test "poison passes on by halves when its carrier dies, and dies out" {
+    let g = having(0, SP_CONTAGION, 60.0)
+    g.owned[SP_POISON] = true
+    put_enemy(mut g, .Brute, 90.0, 0.0)
+    put_enemy(mut g, .Brute, 160.0, 0.0)
+    g.cooldown = 100000.0
+    g.enemies[0].poison = 5.0
+    g.enemies[0].hp = 0.0
+    g.tick(0)
+    let total: f32 = 0.0
+    for e in g.enemies { total += e.poison }
+    assert g.enemies.len() == 2 && total == 2.0
+    pass_poison(mut g, Enemy { kind: .Slime, x: 90.0, y: 0.0, hp: 0.0, poison: 1.0 })
+    let after: f32 = 0.0
+    for e in g.enemies { after += e.poison }
+    assert after == total
+}
+
+test "patience adds crit chance until a crit comes" {
+    let g = having(0, SP_PATIENCE, 60.0)
+    assert g.stat(CRIT_DAMAGE) == 2.25
+    let dry: u32 = 0
+    let n: u32 = 0
+    for _ in 0..2000 {
+        let (_, crit) = roll_crit(mut g, 1.0, false)
+        if crit { n += 1; dry = 0; assert g.patience == 0.0 } else { dry += 1 }
+        assert dry <= 13
+    }
+    assert n > 350 && n < 650
+}
+
+test "rebirth brings you back once" {
+    let g = having(0, SP_REBIRTH, 20.0)
+    hurt(mut g, 5000.0)
+    assert g.phase == .Fight && g.hp == 50.0 && g.safe == 3.0 && g.enemies[0].stun > 0.0
+    g.wave = 10
+    assert !g.may_get(SP_REBIRTH)
+    hurt(mut g, 5000.0)
+    assert g.is_over()
+}
+
+test "a glass cannon hits harder and breaks sooner" {
+    let g = having(0, SP_GLASS, 60.0)
+    assert close_to(g.stat(DAMAGE), 16.0) && close_to(g.stat(MAX_HEALTH), 60.0) && close_to(g.hp, 60.0)
+}
+
+test "a force field slows enemies and balls inside it, and nothing outside" {
+    let g = having(0, SP_FIELD, 40.0)
+    assert close_to(g.drag(40.0, 0.0), 0.7) && g.drag(80.0, 0.0) == 1.0
+    let free = as_class(0, 170.0)
+    let ball = Ball { x: 45.0, y: 0.0, vx: 0.0 - BALL_SPEED, vy: 0.0, life: 6.0 }
+    free.balls = [ball]
+    g.balls = [ball]
+    for _ in 0..20 { run_balls(mut g); run_balls(mut free) }
+    assert g.balls[0].x > free.balls[0].x + 5.0
+}
+
+test "a force push throws enemies out and sends balls back, then waits" {
+    let g = having(0, SP_PUSH, 40.0)
+    g.owned[SP_FIELD] = true
+    g.stats[PUSH_STUN] = 1.0
+    g.balls = [Ball { x: 0.0, y: 30.0, vx: 0.0, vy: 0.0 - BALL_SPEED, life: 6.0 }]
+    run_specials(mut g)
+    assert g.enemies[0].kx > 50.0 && g.enemies[0].stun > 0.0 && g.balls[0].back && g.push_in > 2.9
+    g.enemies[0].kx = 0.0
+    run_specials(mut g)
+    assert g.enemies[0].kx == 0.0
+}
+
+test "a tearing field hurts everyone inside once a second and brings effects along" {
+    let g = having(0, SP_TEAR, 40.0)
+    g.owned[SP_FIELD] = true
+    g.owned[SP_POISON] = true
+    g.stats[POISON_CHANCE] = 1.0
+    put_enemy(mut g, .Brute, 120.0, 0.0)
+    let poisoned: u32 = 0
+    for _ in 0..40 {
+        g.enemies[0].poison = 0.0
+        g.enemies[0].hp = 60.0
+        for _ in 0..60 { run_specials(mut g) }
+        assert close_to(g.enemies[0].hp, 50.0)
+        if g.enemies[0].poison > 0.0 { poisoned += 1 }
+    }
+    // Half as likely as with your weapon.
+    assert poisoned > 8 && poisoned < 32 && g.enemies[1].hp == 60.0
+}
+
+test "standing still gives armor, and a step aside costs only part of it" {
+    let g = having(0, SP_STAND, 170.0)
+    g.cooldown = 100000.0
+    run(mut g, 0, 61)
+    assert g.armor() == 2.0 && g.damage() == 10.0
+    run(mut g, 0, 300)
+    assert g.armor() == 10.0
+    run(mut g, KEY_UP, 18)
+    assert g.armor() > 5.0 && g.armor() < 8.0
+    run(mut g, KEY_UP, 60)
+    assert g.armor() == 0.0
+}
+
+test "deep roots add damage, speed and regen to it" {
+    let g = having(0, SP_STAND, 170.0)
+    grant(mut g, SP_ROOTS)
+    g.roots = 10.0
+    assert close_to(g.damage(), 14.0) && close_to(g.attack_speed(), g.stat(ATTACK_SPEED) * 1.4)
+    g.hp = 50.0
+    for _ in 0..60 { mend(mut g) }
+    assert close_to(g.hp, 54.0)
+}

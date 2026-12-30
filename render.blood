@@ -226,7 +226,7 @@ priv fn draw_prop(mut px: [u32], p: Prop, x: i32, y: i32, seed: u32) {
 /// Fire licking up from a burning enemy, and bubbles rising from a poisoned one.
 priv fn draw_ailments(mut px: [u32], e: Enemy, x: i32, y: i32) {
     let r: i32 = e.kind.radius().to_i32()
-    let tall: i32 = if e.kind is .Bat { 20 } else { r * 3 / 2 }
+    let tall: i32 = if e.kind.flies() { 20 } else { r * 3 / 2 }
     let beat: i32 = (e.t * 14.0).to_i32()
     if e.burn > 0.0 {
         for k in 0i32..3 + r / 3 {
@@ -249,6 +249,18 @@ priv fn draw_ailments(mut px: [u32], e: Enemy, x: i32, y: i32) {
     }
 }
 
+/// Drops falling from a bleeding enemy, and a mark over one that runs in fear.
+priv fn draw_wounds(mut px: [u32], e: Enemy, x: i32, y: i32) {
+    let r: i32 = e.kind.radius().to_i32()
+    if e.bleed > 0.0 {
+        for k in 0i32..3 {
+            let h: i32 = (hash2(k, 3, 77) & 255).to_i32()
+            rect(mut px, x - r + (h + k * 7) % (2 * r), y - r + ((e.bleed * 20.0).to_i32() * -1 + h + 400) % (r + 2), 1, 3, 0xe0394f)
+        }
+    }
+    if e.fear > 0.0 { text(mut px, "!", x - 1, y - r * 2 - 8 - (e.fear * 8.0).to_i32() % 2, 1, 0xffd45e) }
+}
+
 /// Fire on the ground: a scorched patch with flickering tongues that shrink as it dies down.
 priv fn draw_flame(mut px: [u32], x: i32, y: i32, life: f32, which: i32) {
     oval(mut px, x, y, 8, 5, 0x3a2a1e, 110)
@@ -266,9 +278,9 @@ priv fn draw_flame(mut px: [u32], x: i32, y: i32, life: f32, which: i32) {
 
 /// Stars circling a stunned enemy's head.
 priv fn draw_stars(mut px: [u32], e: Enemy, x: i32, y: i32) {
-    let high: i32 = if e.kind is .Bat { 24 } else { e.kind.radius().to_i32() * 3 / 2 + 4 }
+    let high: i32 = if e.kind.flies() { 24 } else { e.kind.radius().to_i32() * 3 / 2 + 4 }
     for k in 0i32..3 {
-        let t: f32 = e.stun * 7.0 + k.to_f32() * 2.1
+        let t: f32 = (e.stun + e.left) * 7.0 + k.to_f32() * 2.1
         rect(mut px, x + (std.f32.cos(t) * 8.0).to_i32(), y - high + (std.f32.sin(t) * 3.0).to_i32(), 2, 2, 0xffd45e)
     }
 }
@@ -293,10 +305,7 @@ priv fn draw_landing(mut px: [u32], g: Game, cam: Cam) {
     let x: i32 = cam.sx(b.to_x)
     let y: i32 = cam.sy(b.to_y)
     if b.act is .Leap {
-        ring(mut px, x, y, wide, 0xff4d5e, 256)
-        // Fills up as he comes down: when it is full, he lands.
-        let r: i32 = (wide * (1.0 - b.left / LEAP_TIME)).to_i32()
-        if r > 2 { oval(mut px, x, y, r, r * 3 / 4, 0xff4d5e, 90) }
+        draw_warning(mut px, x, y, wide, 1.0 - b.left / LEAP_TIME)
     }
     if b.slam > 0.0 {
         let done: f32 = 1.0 - b.slam / SLAM_SHOW
@@ -346,13 +355,112 @@ priv fn draw_bolt(mut px: [u32], b: Bolt, cam: Cam, ticks: u32) {
     }
 }
 
-priv fn draw_enemy(mut px: [u32], e: Enemy, x: i32, y: i32) {
+/// How well you see a ghost, 0 to 256: barely a shimmer until it fades in.
+priv fn ghost_look(e: Enemy) -> u32 {
+    match e.stage {
+        .Roam => (14.0 + 10.0 * std.f32.sin(e.t * 3.0)).to_u32()
+        .WindUp => (30.0 + 200.0 * (1.0 - e.left / GHOST_WARN)).to_u32()
+        _ => 230
+    }
+}
+
+/// Text art that lets the ground show through; `a` runs from 0 to 256.
+priv fn blit_faint(mut px: [u32], art: str, x: i32, y: i32, look: Look, a: u32) {
+    let bytes: [u8] = art
+    let col: i32 = 0
+    let row: i32 = 0
+    for i in 0..bytes.len() {
+        let c: u8 = bytes[i]
+        if c == '\n' { col = 0; row += 1; continue }
+        if c != '.' { blend(mut px, x + (if look.flip { look.w - 1 - col } else { col }), y + row, look.flat ?? ink(c, look.kind), a) }
+        col += 1
+    }
+}
+
+/// Where trouble is about to land. Everything dangerous on the ground shares this red look; `done` runs
+/// from 0 to 1, and it lands when the circle is full.
+priv fn draw_warning(mut px: [u32], x: i32, y: i32, r: f32, done: f32) {
+    ring(mut px, x, y, r, 0xff4d5e, 256)
+    let inner: f32 = r * std.f32.clamp(done, 0.0, 1.0)
+    if inner > 2.0 { disc(mut px, x, y, inner, 0xff4d5e, 90) }
+}
+
+/// What an enemy's attack is about to do, drawn on the ground.
+priv fn draw_threat(mut px: [u32], e: Enemy, cam: Cam) {
+    if !(e.stage is .WindUp) { return }
+    if e.kind is .Orc { draw_warning(mut px, cam.sx(e.to_x), cam.sy(e.to_y), ORC_RADIUS, 1.0 - e.left / ORC_WARN) }
+    if e.kind is .Boar {
+        let done: f32 = 1.0 - e.left / BOAR_WARN
+        for k in 0i32..(BOAR_RUN / 4.0).to_i32() {
+            let r: f32 = 12.0 + k.to_f32() * 4.0
+            let a: u32 = if r / BOAR_RUN < done { 220 } else { 90 }
+            for side in [-7.0f32, 7.0f32] {
+                let x: i32 = cam.sx(e.x + e.to_x * r - e.to_y * side)
+                let y: i32 = cam.sy(e.y + e.to_y * r + e.to_x * side)
+                blend(mut px, x, y, 0xff4d5e, a)
+                blend(mut px, x + 1, y, 0xff4d5e, a)
+            }
+        }
+    }
+}
+
+priv fn draw_puddle(mut px: [u32], p: Puddle, cam: Cam) {
+    let x: i32 = cam.sx(p.x)
+    let y: i32 = cam.sy(p.y)
+    // It dries up from the rim, and the red edge says it hurts.
+    let r: f32 = PUDDLE_RADIUS * std.f32.min(1.0, 0.4 + p.life * 0.6)
+    disc(mut px, x, y, r, 0x7fbf2e, 170)
+    disc(mut px, x - 1, y - 1, r * 0.55, 0xc4f06a, 130)
+    ring(mut px, x, y, r, 0xff4d5e, 120)
+    let beat: i32 = (p.life * 5.0).to_i32() % 4
+    rect(mut px, x - 4 + beat * 2, y - beat, 2, 2, 0xd9eda0)
+}
+
+priv fn draw_ball(mut px: [u32], b: Ball, cam: Cam, ticks: u32) {
+    let x: i32 = cam.sx(b.x)
+    let y: i32 = cam.sy(b.y)
+    oval(mut px, x, y, 4, 2, 0x10261f, 90)
+    let glow: i32 = 6 + (ticks / 5).to_i32() % 2
+    oval(mut px, x, y - 6, glow, glow, if b.back { 0x7fa8ee } else { 0xff4d5e }, 90)
+    oval(mut px, x, y - 6, 4, 4, if b.back { 0x3f72c9 } else { 0xf0692e }, 256)
+    oval(mut px, x - 1, y - 7, 2, 2, 0xfff3a0, 256)
+}
+
+priv fn draw_enemy(mut px: [u32], e: Enemy, x: i32, y: i32, flip: bool) {
     let flat: Option<u32> = if e.flash > 0.0 { .Some(0xffffff) } else { .None }
     match e.kind {
         .Bat => {
             let bob: i32 = (std.f32.sin(e.t * 9.0) * 2.0).to_i32()
             let art: str = if (e.t * 8.0).to_i32() % 2 == 0 { BAT_UP } else { BAT_DOWN }
             blit(mut px, art, x - 8, y - 19 + bob, Look { w: BAT_W, kind: e.kind, flat })
+        }
+        .Mite => blit(mut px, MITE, x - 3, y - 5 - (e.t * 16.0).to_i32() % 2, Look { w: MITE_W, kind: e.kind, flat })
+        .Boar => {
+            // Shaking before the charge, hooves drumming during it.
+            let shake: i32 = if e.stage is .WindUp { (e.left * 40.0).to_i32() % 2 * 2 - 1 } else { 0 }
+            let bob: i32 = if e.stage is .Recover { 0 } else { (e.t * (if e.stage is .Strike { 22.0 } else { 8.0 })).to_i32() % 2 }
+            let left: bool = if e.stage is .WindUp | .Strike { e.to_x < 0.0 } else { flip }
+            blit(mut px, BOAR, x - 10 + shake, y - 12 - bob, Look { w: BOAR_W, kind: e.kind, flat, flip: left })
+        }
+        .Spitter => {
+            let full: bool = e.stage is .WindUp
+            let bob: i32 = if full { 0 } else { (e.t * 5.0).to_i32() % 2 }
+            blit(mut px, if full { SPITTER_FULL } else { SPITTER }, x - 8, y - 13 - bob, Look { w: SPITTER_W, kind: e.kind, flat })
+        }
+        .Snail => blit(mut px, SNAIL, x - 9 + (e.t * 2.0).to_i32() % 2, y - 12, Look { w: SNAIL_W, kind: e.kind, flat, flip })
+        .Orc => {
+            let up: bool = e.stage is .WindUp
+            let bob: i32 = if e.stage is .Roam { (e.t * 4.0).to_i32() % 2 } else { 0 }
+            blit(mut px, ORC, x - 10, y - 18 - bob, Look { w: ORC_W, kind: e.kind, flat })
+            let look = Look { w: MAUL_W, kind: e.kind, flat }
+            if up { blit(mut px, MAUL, x - 5 + (e.left * 30.0).to_i32() % 2, y - 32, look) }
+            else if !(e.stage is .Recover) { blit(mut px, MAUL, x + (if flip { -16 } else { 7 }), y - 19 - bob, look) }
+            else { blit(mut px, MAUL, x + (if flip { -18 } else { 9 }), y - 9, look) }
+        }
+        .Beetle => blit(mut px, BEETLE, x - 8, y - 9 - (e.t * 7.0).to_i32() % 2, Look { w: BEETLE_W, kind: e.kind, flat, flip })
+        .Ghost => {
+            let bob: i32 = (std.f32.sin(e.t * 4.0) * 2.0).to_i32()
+            blit_faint(mut px, GHOST, x - 7, y - 19 + bob, Look { w: GHOST_W, kind: e.kind, flat, flip }, if e.flash > 0.0 { 256 } else { ghost_look(e) })
         }
         _ => {
             let s: i32 = if e.kind is .Brute { 2 } else { 1 }
@@ -452,9 +560,10 @@ priv fn draw_staff(mut px: [u32], g: Game, x: i32, y: i32) {
 /// The dagger shoots forward and back, with streaks as wide as the stab.
 priv fn draw_dagger(mut px: [u32], g: Game, x: i32, y: i32) {
     let out: f32 = if g.swing > 0.0 { std.f32.sin(std.f32.min(1.0, g.swing / STAB_TIME) * std.f32.PI) } else { 0.0 }
-    let tip: f32 = 14.0 + std.f32.max(0.0, g.stat(RANGE) - 14.0) * out
+    let long: f32 = if g.throws() { 20.0 } else { g.stat(RANGE) }
+    let tip: f32 = 14.0 + std.f32.max(0.0, long - 14.0) * out
     let side: f32 = g.sweep * 2.0
-    if g.swing > 0.0 {
+    if g.swing > 0.0 && !g.throws() {
         let half: f32 = g.stat(STAB_WIDTH) / 2.0
         let lines: i32 = std.f32.min(60.0, half).to_i32()
         for k in 0 - lines..lines + 1 {
@@ -491,14 +600,38 @@ priv fn draw_shot(mut px: [u32], g: Game, s: Shot, cam: Cam) {
         .Arrow => {
             let speed: f32 = std.f32.max(1.0, length(s.vx, s.vy))
             let small: bool = s.power < 0.6
-            for k in 0i32..(if small { 7 } else { 11 }) {
+            if s.heavy { oval(mut px, x, y - 6, 5, 5, 0xffd45e, 110) }
+            for k in 0i32..(if s.heavy { 20 } else if small { 7 } else { 11 }) {
                 let r: f32 = k.to_f32()
                 let ax: i32 = x - (s.vx / speed * r).to_i32()
                 let ay: i32 = y - 6 - (s.vy / speed * r * TILT).to_i32()
                 blend(mut px, ax, ay + 6, 0x10261f, 90)
                 let color: u32 = if k < 2 { 0xffffff } else if k > (if small { 4 } else { 8 }) { 0x9fe07a } else { 0xe0b070 }
-                rect(mut px, ax, ay, if k < 2 { 2 } else { 1 }, 2, color)
+                rect(mut px, ax, ay, if k < 2 || s.heavy { 2 } else { 1 }, 2, if s.heavy && k > 1 { 0xffd45e } else { color })
             }
+        }
+        .Knife => {
+            let speed: f32 = std.f32.max(1.0, length(s.vx, s.vy))
+            for k in 0i32..9 {
+                let ax: i32 = x - (s.vx / speed * k.to_f32()).to_i32()
+                let ay: i32 = y - 6 - (s.vy / speed * k.to_f32() * TILT).to_i32()
+                blend(mut px, ax, ay + 6, 0x10261f, 90)
+                rect(mut px, ax, ay, 2, 2, if k > 5 { 0xb02f45 } else if s.sure { 0xffd45e } else { 0xffffff })
+            }
+        }
+        .Wave => draw_wave(mut px, s, x, y)
+        .Orb if s.round > 0 => {
+            oval(mut px, x, y, 3, 1, 0x10261f, 80)
+            oval(mut px, x, y - 5, 4, 4, 0xb68cf0, 80)
+            oval(mut px, x, y - 5, 2, 2, 0xd9c2ff, 256)
+        }
+        .Orb if s.hang > 0.0 => {
+            // Dark in the middle, with a ring closing in.
+            let part: f32 = s.hang / HANG_TIME
+            ring(mut px, x, y, 12.0 + 36.0 * part, 0xb68cf0, 170)
+            oval(mut px, x, y - 7, 9, 9, 0xb68cf0, 90)
+            oval(mut px, x, y - 7, 6, 6, 0x1b1230, 256)
+            oval(mut px, x, y - 7, 2, 2, 0xffffff, (256.0 * (1.0 - part)).to_u32())
         }
         .Orb => {
             let beat: i32 = (g.ticks / 4).to_i32() % 2
@@ -597,6 +730,8 @@ priv fn draw_hero(mut px: [u32], g: Game, x: i32, y: i32) {
         let label: str = "${g.combo}X"
         text(mut px, label, x - text_width(label, 1) / 2, above, 1, if g.combo >= whole(g.stat(COMBO_MAX)) { 0xffd45e } else { 0xff9fb0 })
     }
+    // One spark per crit in a row for the hunter, or per certain crit for the shadow.
+    for k in 0i32..std.num.max(g.focus, g.sure).to_i32() { rect(mut px, x - 9 + k * 4, above + 6, 2, 2, if g.sure > 0 { 0xff9fb0 } else { 0xffd45e }) }
     if g.shields > 0 {
         let r: f32 = 11.0 + 4.0 * size
         oval(mut px, x, y - 6, r.to_i32(), r.to_i32(), 0x5fe0c8, 40)
@@ -605,6 +740,59 @@ priv fn draw_hero(mut px: [u32], g: Game, x: i32, y: i32) {
             // A bright spot runs around the rim.
             let bright: bool = (k - (g.ticks / 2).to_i32() % 90 + 90) % 90 < 12
             blend(mut px, x + (std.f32.cos(t) * r).to_i32(), y - 6 + (std.f32.sin(t) * r).to_i32(), if bright { 0xffffff } else { 0x5fe0c8 }, if bright { 220 } else { 130 })
+        }
+    }
+}
+
+/// What your specials look like around you, on the ground.
+priv fn draw_aura(mut px: [u32], g: Game, x: i32, y: i32) {
+    if g.is_over() { return }
+    if g.has(SP_FIELD) {
+        let r: f32 = g.stat(FIELD_SIZE)
+        disc(mut px, x, y, r, if g.has(SP_TEAR) { 0xa04fd0 } else { 0x8f7ae0 }, 34)
+        // It flares up with every tear.
+        ring(mut px, x, y, r, 0xb9a5f5, if g.has(SP_TEAR) && g.tear_in > 0.85 { 240 } else { 130 })
+    }
+    if g.has(SP_STAND) {
+        for k in 0i32..g.root_stacks().to_i32() {
+            let a: f32 = k.to_f32() / MOST_ROOTS * std.f32.TAU - std.f32.PI / 2.0
+            let dx: i32 = (std.f32.cos(a) * 13.0).to_i32()
+            let dy: i32 = (std.f32.sin(a) * 9.0).to_i32()
+            rect(mut px, x + dx - 1, y + dy - 1, 4, 4, 0x4a2f22)
+            rect(mut px, x + dx, y + dy, 2, 2, if g.has(SP_ROOTS) { 0x9be34a } else { 0xe9d6a8 })
+        }
+    }
+}
+
+/// The orbs circling you, except those still on their way back.
+priv fn draw_orbiters(mut px: [u32], g: Game, cam: Cam) {
+    if !g.has(SP_ORBIT) || g.is_over() { return }
+    for k in 0..whole(g.stat(ORBITERS)).to_u64() {
+        if g.orbit_in[k] > 0.0 { continue }
+        let (wx, wy): (f32, f32) = g.orbiter(k)
+        let x: i32 = cam.sx(wx)
+        let y: i32 = cam.sy(wy)
+        oval(mut px, x, y, 4, 2, 0x10261f, 80)
+        oval(mut px, x, y - 7, 6, 6, 0xb68cf0, 70)
+        oval(mut px, x, y - 7, 4, 4, 0x7d4fc2, 256)
+        oval(mut px, x, y - 7, 2, 2, 0xd9c2ff, 256)
+    }
+}
+
+/// A knight's blade wave: a bright crescent flying sideways on.
+priv fn draw_wave(mut px: [u32], s: Shot, x: i32, y: i32) {
+    let speed: f32 = std.f32.max(1.0, length(s.vx, s.vy))
+    let ux: f32 = s.vx / speed
+    let uy: f32 = s.vy / speed
+    for k in -48i32..49 {
+        let t: f32 = k.to_f32() / 48.0
+        let across: f32 = t * WAVE_HALF
+        let thick: i32 = ((1.0 - t * t) * 9.0).to_i32() + 1
+        for d in 0i32..thick {
+            let along: f32 = 6.0 - t * t * 12.0 - d.to_f32()
+            let wx: i32 = x + (ux * along - uy * across).to_i32()
+            let wy: i32 = y - 5 + ((uy * along + ux * across) * TILT).to_i32()
+            blend(mut px, wx, wy, if d < 2 { 0xffffff } else { 0x9fc4ff }, 230 - (d * 20).to_u32())
         }
     }
 }
@@ -679,13 +867,16 @@ pub fn draw(g: Game, mut px: [u32]) {
         ring(mut px, cam.sx(g.blast_x), cam.sy(g.blast_y), r, 0xffb27a, a)
         ring(mut px, cam.sx(g.blast_x), cam.sy(g.blast_y), r - 3.0, 0xffffff, a)
     }
+    for p in g.puddles { draw_puddle(mut px, p, cam) }
+    for e in g.enemies { draw_threat(mut px, e, cam) }
+    draw_aura(mut px, g, cam.sx(g.x), cam.sy(g.y))
     draw_landing(mut px, g, cam)
     for at in 0..g.enemies.len() {
         let e: Enemy = g.enemies[at]
         let x: i32 = cam.sx(e.x)
         let y: i32 = cam.sy(e.y)
-        let r: i32 = match e.kind { .King => 19, .Brute => 13, _ => 6 }
-        oval(mut px, x, y, r, r / 2, 0x10261f, 90)
+        let r: i32 = match e.kind { .King => 19, .Brute => 13, .Mite => 3, .Boar | .Snail => 9, .Orc => 11, .Spitter | .Beetle => 8, _ => 6 }
+        if !e.hidden() { oval(mut px, x, y, r, r / 2, 0x10261f, 90) }
         items.push(Item { depth: y, x, y, what: .Enemy(at) })
     }
     let hx: i32 = cam.sx(g.x)
@@ -719,8 +910,9 @@ pub fn draw(g: Game, mut px: [u32]) {
             .Hero => draw_hero(mut px, g, i.x, i.y)
             .Enemy(at) => {
                 let e: Enemy = g.enemies[at]
-                if e.kind is .King { draw_king(mut px, g.boss, e, i.x, i.y) } else { draw_enemy(mut px, e, i.x, i.y) }
-                if e.stun > 0.0 { draw_stars(mut px, e, i.x, i.y) }
+                if e.kind is .King { draw_king(mut px, g.boss, e, i.x, i.y) } else { draw_enemy(mut px, e, i.x, i.y, g.x < e.x) }
+                if e.stun > 0.0 || (e.kind is .Boar && e.stage is .Recover) { draw_stars(mut px, e, i.x, i.y) }
+                draw_wounds(mut px, e, i.x, i.y)
                 draw_ailments(mut px, e, i.x, i.y - (if e.kind is .King { (g.boss.height() * 75.0).to_i32() } else { 0 }))
             }
             .Prop(p) => if p.kind is .Tree && hides_someone(items, i.x, i.y) {
@@ -732,7 +924,13 @@ pub fn draw(g: Game, mut px: [u32]) {
     }
     // Slow time turns the world violet, but not the lightning, sparks and numbers above it.
     if g.slow > 0.0 { for y in 0..H { for x in 0..W { blend(mut px, x, y, 0x5a48b0, 70) } } }
+    for r in g.rings {
+        let done: f32 = 1.0 - r.life / RING_TIME
+        ring(mut px, cam.sx(r.x), cam.sy(r.y), r.r * (0.3 + 0.7 * done), r.color, 256 - (done * 190.0).to_u32())
+    }
+    draw_orbiters(mut px, g, cam)
     for b in g.booms { draw_boom(mut px, b, cam) }
+    for b in g.balls { draw_ball(mut px, b, cam, g.ticks) }
     for s in g.shots { draw_shot(mut px, g, s, cam) }
     for b in g.bolts { draw_bolt(mut px, b, cam, g.ticks) }
     for s in g.sparks {
@@ -744,7 +942,7 @@ pub fn draw(g: Game, mut px: [u32]) {
         let size: i32 = if p.crit { 2 } else { 1 }
         let y: i32 = cam.sy(p.y) - 16 - ((0.6 - p.life) * 26.0).to_i32()
         text(mut px, label, cam.sx(p.x) - text_width(label, size) / 2, y, size,
-            if p.source is .Always { if p.crit { 0xffd45e } else { 0xffffff } } else { p.source.color() })
+            if p.blocked { 0x9aa6bd } else if p.source is .Always { if p.crit { 0xffd45e } else { 0xffffff } } else { p.source.color() })
     }
     if g.in_menu() { draw_menu(mut px, g) } else { hud(mut px, g) }
 }
@@ -786,7 +984,7 @@ priv fn hud(mut px: [u32], g: Game) {
     text(mut px, "${g.rerolls}", 20, 23, 1, 0xffffff)
 
     text_mid(mut px, "WAVE ${g.wave}", 8, 2, 0xffffff)
-    for i in 0..EFFECTS.len() { if g.owned[i] { draw_icon(mut px, EFFECTS[i], 34 + i.to_i32() * 15, 19, 1) } }
+    draw_owned(mut px, g, 34, 20, 8)
     // Your ability in the corner: dark until it is ready, filling up from below.
     rect(mut px, 7, 193, 17, 17, 0x231f36)
     rect(mut px, 8, 194, 15, 15, if g.charges > 0 { 0x3a3556 } else { 0x2b2740 })
@@ -798,8 +996,8 @@ priv fn hud(mut px: [u32], g: Game) {
     draw_icon(mut px, g.ability, 10, 196, 1)
     if g.charges == 0 { for y in 194i32..209 { for x in 8i32..23 { blend(mut px, x, y, 0x231f36, 120) } } }
     text(mut px, if g.most_charges() > 1 { "SPACE ${g.charges}" } else { "SPACE" }, 28, 199, 1, if g.charges > 0 { 0xffffff } else { 0x7d8794 })
-    // Blocks ready, under the shield's icon.
-    if g.owned[3] { text(mut px, "${g.shields}", 83, 34, 1, if g.shields > 0 { 0xb4f5e8 } else { 0x7d8794 }) }
+    // Blocks ready, beside the health they protect.
+    if g.has(SP_SHIELD) { text(mut px, "+${g.shields}", 103, 10, 1, if g.shields > 0 { 0xb4f5e8 } else { 0x7d8794 }) }
     if g.king() is .Some(k) {
         let part: f32 = std.f32.clamp(g.enemies[k].hp / king_health(g.wave), 0.0, 1.0)
         rect(mut px, 91, 202, 202, 9, 0x231f36)
@@ -808,7 +1006,7 @@ priv fn hud(mut px: [u32], g: Game) {
         rect(mut px, 92, 203, (200.0 * part).to_i32(), 2, 0xb8e4ff)
         text_mid(mut px, "SLIME KING", 194, 1, 0xffffff)
     }
-    let left: u64 = g.to_spawn.to_u64() + g.enemies.len()
+    let left: u64 = g.to_come().to_u64() + g.enemies.len()
     if g.phase is .Fight { text_mid(mut px, "$left LEFT", 21, 1, 0xf4e3a1) }
 
     let score: str = "SCORE ${g.score}"
@@ -877,9 +1075,10 @@ priv fn draw_card(mut px: [u32], o: Offer, b: Box, chosen: bool) {
 
 priv fn icon(s: Source) -> str {
     match s {
-        .Burn => FLAME, .Poison => DROP, .Lightning => SPARK, .Shield => SHIELD, .Hearts => BIG_HEART
-        .Dash => DASH_ICON, .Blast => BLAST_ICON, .Slow => SLOW_ICON, .Always => HEART
+        .Dash => DASH_ICON, .Blast => BLAST_ICON, .Slow => SLOW_ICON
         .Sword => SWORD_ICON, .Bow => BOW_ICON, .Staff => STAFF_ICON, .Dagger => DAGGER_ICON
+        // Specials bring their own, see `SPECIALS`.
+        _ => HEART
     }
 }
 
@@ -887,29 +1086,59 @@ priv fn draw_icon(mut px: [u32], s: Source, x: i32, y: i32, scale: i32) {
     blit(mut px, icon(s), x, y, Look { w: ICON_W, scale })
 }
 
-/// A card for a whole power, ability or class: a tag, its icon and its name.
+/// The icons of all specials you own, in rows of `wide`.
+priv fn draw_owned(mut px: [u32], g: Game, x: i32, y: i32, wide: i32) {
+    let n: i32 = 0
+    for i in 0..SPECIAL_COUNT {
+        if !g.owned[i] { continue }
+        let ix: i32 = x + n % wide * 14
+        let iy: i32 = y + n / wide * 14
+        // Rebirth fades once it is used up.
+        let spent: bool = i == SP_REBIRTH && g.reborn
+        for j in iy - 1..iy + 13 { for k in ix - 1..ix + 12 { blend(mut px, k, j, 0x231f36, 150) } }
+        blit(mut px, SPECIALS[i].icon, ix, iy, Look { w: ICON_W, flat: if spent { .Some(0x6b6785) } else { .None } })
+        n += 1
+    }
+}
+
+/// A card for an ability or class: a tag, its icon and its name.
 priv fn draw_power(mut px: [u32], s: Source, tag: view str, b: Box, chosen: bool) {
-    draw_frame(mut px, s, tag, b, chosen)
+    draw_frame(mut px, s.name(), s.color(), tag, b, chosen)
     draw_icon(mut px, s, b.x + b.w / 2 - 16, b.y + 16, 3)
 }
 
-priv fn draw_frame(mut px: [u32], s: Source, tag: view str, b: Box, chosen: bool) {
+priv fn draw_frame(mut px: [u32], name: str, color: u32, tag: str, b: Box, chosen: bool) {
     let mid: i32 = b.x + b.w / 2
     if chosen { rect(mut px, b.x - 2, b.y - 2, b.w + 4, b.h + 4, 0xffffff) }
-    rect(mut px, b.x, b.y, b.w, b.h, s.color())
+    rect(mut px, b.x, b.y, b.w, b.h, color)
     rect(mut px, b.x + 2, b.y + 11, b.w - 4, b.h - 13, if chosen { 0x3a3556 } else { 0x2b2740 })
     text(mut px, tag, mid - text_width(tag, 1) / 2, b.y + 3, 1, 0xffffff)
-    text(mut px, s.name(), mid - text_width(s.name(), 1) / 2, b.y + 60, 1, s.color())
+    text(mut px, name, mid - text_width(name, 1) / 2, b.y + 60, 1, color)
 }
 
-/// The reward for a boss: all his powers, side by side.
+/// What a special's card says on top: whose it is, or what it builds on.
+pub fn special_tag(i: u64) -> str {
+    if !(SPECIALS[i].class is .Always) { return SPECIALS[i].class.name().to_owned() }
+    if SPECIALS[i].needs_power { return "+ YOUR POWERS" }
+    if SPECIALS[i].needs == NONE { return "NEW" }
+    if SPECIALS[i].also == NONE { "+ ${SPECIALS[SPECIALS[i].needs].name}" }
+    else { "+ ${SPECIALS[SPECIALS[i].needs].name} + ${SPECIALS[SPECIALS[i].also].name}" }
+}
+
+/// The reward for a boss: a few of the specials, side by side.
 priv fn draw_gifts(mut px: [u32], g: Game) {
     text_mid(mut px, "THE KING IS DEAD", 8, 2, 0xf4e3a1)
     text_mid(mut px, "TAKE ONE OF HIS POWERS", 24, 1, 0xffffff)
-    let gifts: Vec<u64> = g.gifts()
-    let n: u64 = gifts.len()
-    for i in 0..n { draw_power(mut px, EFFECTS[gifts[i]], "NEW", card_box(i, n), i == g.cursor) }
-    if g.cursor < n { text_mid(mut px, EFFECTS[gifts[g.cursor]].about(), 122, 1, 0xf4e3a1) }
+    let n: u64 = g.gifts.len()
+    for k in 0..n {
+        let i: u64 = g.gifts[k]
+        let b: Box = card_box(k, n)
+        draw_frame(mut px, SPECIALS[i].name, SPECIALS[i].color, special_tag(i), b, k == g.cursor)
+        blit(mut px, SPECIALS[i].icon, b.x + b.w / 2 - 16, b.y + 17, Look { w: ICON_W, scale: 3 })
+    }
+    if g.cursor < n { text_mid(mut px, SPECIALS[g.gifts[g.cursor]].about, 119, 1, 0xf4e3a1) }
+    let re: Box = reroll_box(g.phase)
+    button(mut px, re, if g.gift_rolls > 0 { "R: SHOW OTHERS" } else { "NO MORE OTHERS" }, g.gift_rolls > 0, re.holds(g.mouse_x, g.mouse_y))
 }
 
 /// Every class as you will see it in the meadow, next to its weapon.
@@ -920,7 +1149,7 @@ priv fn draw_classes(mut px: [u32], g: Game) {
     for i in 0..n {
         let b: Box = card_box(i, n)
         let look = Look { w: HERO_W, class: CLASSES[i] }
-        draw_frame(mut px, CLASSES[i], "CLASS", b, i == g.cursor)
+        draw_frame(mut px, CLASSES[i].name(), CLASSES[i].color(), "CLASS", b, i == g.cursor)
         blit_sized(mut px, LEGS_FRONT[0], b.x + 14, b.y + 49, 2.0, look)
         blit_sized(mut px, HERO_DOWN, b.x + 14, b.y + 25, 2.0, look)
         draw_hat(mut px, CLASSES[i], b.x + 14, b.y + 25, 2.0, look)
@@ -941,6 +1170,8 @@ priv fn draw_menu(mut px: [u32], g: Game) {
     shade(mut px, 0, H, 175)
     match g.phase { .Class => draw_classes(mut px, g), .Start => draw_abilities(mut px, g), .Gift => draw_gifts(mut px, g), _ => draw_offers(mut px, g) }
     draw_stats(mut px, g)
+    // Between waves the specials sit in the top left corner, clear of the title.
+    if !(g.phase is .Class | .Start) { draw_owned(mut px, g, 6, 5, 8) }
 }
 
 priv fn draw_offers(mut px: [u32], g: Game) {
@@ -960,16 +1191,25 @@ priv fn draw_offers(mut px: [u32], g: Game) {
     if bad { button(mut px, SKIP_BOX, "X: NO THANKS", true, SKIP_BOX.holds(g.mouse_x, g.mouse_y)) }
 }
 
-/// Every stat you have, with those the highlighted card is about picked out.
+/// Whether stat `i` belongs to what is highlighted.
+priv fn is_lit(g: Game, i: u64) -> bool {
+    match g.phase {
+        .Class => STATS[i].source == CLASSES[g.cursor] && STATS[i].needs == NONE
+        .Start => STATS[i].source == ABILITIES[g.cursor]
+        .Gift => g.cursor < g.gifts.len() && STATS[i].needs == g.gifts[g.cursor]
+        _ => g.cursor < g.offers.len() && g.offers[g.cursor].stat == i
+    }
+}
+
+/// The stats that differ from what you started with, and those the highlighted card is about. Before
+/// the first wave, all of them.
 priv fn draw_stats(mut px: [u32], g: Game) {
     let have: Vec<u64> = []
-    let gifts: Vec<u64> = g.gifts()
-    // While you choose a class or an ability, the highlighted one's stats are part of the list.
-    let trying: Source = match g.phase { .Class => CLASSES[g.cursor], .Start => ABILITIES[g.cursor], _ => .Always }
+    let trying: Source = if g.phase is .Class { CLASSES[g.cursor] } else { g.weapon }
+    let all: bool = g.phase is .Class | .Start
     for i in 0..STAT_COUNT {
-        let s: Source = STATS[i].source
-        let mine: bool = if g.phase is .Class { s is .Always } else { g.owns(s) }
-        if mine || s == trying { have.push(i) }
+        let mine: bool = if g.phase is .Class { STATS[i].source is .Always && STATS[i].needs == NONE } else { g.in_play(i) }
+        if is_lit(g, i) || (mine && (all || g.stat(i) != start_value(g.weapon, i))) { have.push(i) }
     }
     // The more stats there are, the more columns. Five leave no room for long names.
     let columns: u64 = if have.len() <= 18 { 3 } else if have.len() <= 28 { 4 } else { 5 }
@@ -984,11 +1224,7 @@ priv fn draw_stats(mut px: [u32], g: Game) {
         let i: u64 = have[k]
         let x: i32 = left + (k / rows).to_i32() * wide
         let y: i32 = top + (k % rows).to_i32() * step
-        let lit: bool = match g.phase {
-            .Class | .Start => STATS[i].source == trying
-            .Gift => g.cursor < gifts.len() && STATS[i].source == EFFECTS[gifts[g.cursor]]
-            _ => g.cursor < g.offers.len() && g.offers[g.cursor].stat == i
-        }
+        let lit: bool = is_lit(g, i)
         let brief: bool = columns == 5 && STATS[i].brief.len() > 0
         let name: view str = if brief { STATS[i].brief } else { STATS[i].name }
         let value: str = shown(i, if g.phase is .Class { start_value(trying, i) } else { g.stat(i) })

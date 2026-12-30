@@ -6,11 +6,16 @@ Move with WASD or the arrow keys. You attack by yourself when something gets clo
 Before the first wave you choose a class (knight, archer, mage or rogue), each with its own weapon and
 upgrades, and then what the space bar does: dash, shockwave or slow time.
 Clear a wave to choose one of four upgrades. Every third wave you may first worsen a stat to choose two.
-Every fifth wave the Slime King comes: get off the red circle before he lands. Beating him gives you
-burn (spreads), poison (stacks), lightning (jumps), a shield or heart rush, each with its own upgrades.
-Waves get harder through more enemies and tougher kinds; a single enemy never gets stronger, except the king.
+Every fifth wave the Slime King comes: get off the red circle before he lands. Beating him lets you take one
+of three special upgrades. There are 30: fire, thrown knives, a force field, a second life and more. Some are
+only for your class, and some build on one you have. You may ask for three others once.
+Waves get harder through more enemies and new kinds: mites, charging boars, spitters, armored beetles, snails
+that leave puddles, orcs with hammers and ghosts. Red on the ground means move. Every enemy also gets a
+little stronger each wave.
+Armor, yours and theirs, takes its number off every hit, but a quarter always gets through. A gray number and a
+clink mean armor stopped most of it: hit harder, or use fire, poison or bleeding, which ignore armor.
 
-What comes next is in `PLAN.md`.
+How it got this way, and what is still open, is in `PLAN.md`.
 
 In menus: left/right and Space or Enter, or the mouse. R re-rolls the cards, X skips a sacrifice or goes back to
 the classes.
@@ -24,16 +29,19 @@ blood check && blood lint && blood test
 | File | What it holds |
 |---|---|
 | `stats.blood` | Every stat (start value, step, limits), tiers and their odds |
-| `game.blood` | The simulation. How waves get harder is under "How waves get harder" |
+| `game.blood` | The simulation. `enemies.blood` says how waves get harder |
 | `weapons.blood` | The four classes: where their stats start and how each attacks |
-| `effects.blood` | Burn, poison and lightning |
+| `enemies.blood` | Every kind of enemy in one table, what a wave is made of, and how each attacks |
+| `specials.blood` | The special upgrades bosses give, and those that run on their own |
+| `effects.blood` | Burn, poison, lightning and bleeding |
 | `defense.blood` | Armor, healing, thorns, shield and heart rush |
 | `abilities.blood` | Dash, shockwave and slow time |
 | `boss.blood` | The Slime King |
-| `menu.blood` | The effect, sacrifice and upgrade screens |
+| `menu.blood` | The special, sacrifice and upgrade screens |
 | `sound.blood` | Every sound effect, synthesised in code by Blood's `audio.sfx` package |
 | `sprites.blood` | Pixel art and font, as text |
 | `render.blood` | Software renderer into a 384x216 image |
+| `report.blood` | Bots that play many runs and print how far each build gets; how to run it is at its top |
 | `wasm.blood` | The functions the page calls |
 | `web/template.html` | Passes in keys, shows the pixels and plays the sounds |
 

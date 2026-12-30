@@ -1,0 +1,560 @@
+/// Every kind of enemy: its numbers in one table, how a wave is put together from them, and how each
+/// moves and attacks. The king has his own file, `boss.blood`.
+///
+/// Attacks share one rhythm: roam, wind up (your warning), strike, recover. A stun or a fright breaks it
+/// off, and slow time slows all of it.
+namespace meadow
+
+@derive(Copy, Eq, Show)
+pub enum Kind { Slime, Bat, Brute, King, Mite, Boar, Spitter, Snail, Orc, Ghost, Beetle }
+
+/// Every kind, in the order of `ENEMIES`.
+pub const KINDS: [Kind; 11] = [.Slime, .Bat, .Brute, .King, .Mite, .Boar, .Spitter, .Snail, .Orc, .Ghost, .Beetle]
+
+@derive(Copy)
+pub struct Breed {
+    /// Health and armor are those of the wave it first comes in, damage that of wave 1. See `TOUGHER`.
+    pub hp: f32
+    /// Health its attack takes, before armor. See `Enemy.touch` for merely bumping into it.
+    pub damage: f32
+    pub speed: f32
+    pub radius: f32
+    /// What it takes off every hit. Fire, poison and bleeding go around it.
+    pub armor: f32 = 0.0
+    /// How far knockback moves it, compared to a slime.
+    pub give: f32 = 1.0
+    pub points: u32 = 1
+    /// The first wave it comes in, and what one costs of a wave's budget.
+    pub from: u32 = 1
+    pub cost: u32 = 2
+    /// It comes in groups of `group` to `group + more`.
+    pub group: u32 = 1
+    pub more: u32 = 0
+    /// How often it is picked, compared to the others.
+    pub often: f32 = 0.0
+    /// How much likelier than a slime it is to drop a heart.
+    pub luck: f32 = 1.0
+    /// Color of the burst when it dies.
+    pub color: u32
+}
+
+pub const ENEMIES: [Breed; 11] = [
+    Breed { hp: 20.0, damage: 20.0, speed: 30.0, radius: 7.0, often: 8.0, color: 0x7ddc5a },
+    Breed { hp: 10.0, damage: 15.0, speed: 50.0, radius: 6.0, points: 2, from: 2, often: 5.0, color: 0xa77be0 },
+    Breed { hp: 60.0, damage: 35.0, speed: 21.0, radius: 13.0, give: 0.45, points: 5, from: 4, cost: 5, often: 2.5, luck: 5.0, color: 0xe8638c },
+    Breed { hp: 300.0, damage: 28.0, speed: 24.0, radius: 20.0, armor: 2.0, give: 0.06, points: 50, from: 0, color: 0x4f9be0 },
+    Breed { hp: 5.0, damage: 8.0, speed: 68.0, radius: 3.5, from: 3, cost: 1, group: 6, more: 4, often: 1.5, luck: 0.3, color: 0xe79b2f },
+    Breed { hp: 45.0, damage: 30.0, speed: 34.0, radius: 9.0, armor: 1.0, give: 0.5, points: 5, from: 6, cost: 5, often: 2.5, luck: 2.0, color: 0xb07a4a },
+    Breed { hp: 25.0, damage: 15.0, speed: 32.0, radius: 8.0, points: 4, from: 8, cost: 5, often: 2.0, luck: 2.0, color: 0xe0c04a },
+    Breed { hp: 40.0, damage: 15.0, speed: 22.0, radius: 9.0, armor: 3.0, give: 0.5, points: 4, from: 11, cost: 5, often: 1.5, luck: 2.0, color: 0xa3c957 },
+    Breed { hp: 220.0, damage: 45.0, speed: 22.0, radius: 14.0, armor: 4.0, give: 0.15, points: 15, from: 13, cost: 14, often: 1.2, luck: 8.0, color: 0x5e8f4a },
+    Breed { hp: 30.0, damage: 25.0, speed: 40.0, radius: 7.0, points: 5, from: 16, cost: 6, often: 2.0, luck: 2.0, color: 0xcfe3f5 },
+    Breed { hp: 12.0, damage: 18.0, speed: 28.0, radius: 8.0, armor: 8.0, give: 0.6, points: 3, from: 9, cost: 4, group: 2, more: 2, often: 2.5, color: 0x6f82a8 },
+]
+
+pub const BOAR_SPEED: f32 = 230.0
+pub const BOAR_RUN: f32 = 160.0
+/// From how far away a boar charges.
+pub const BOAR_SIGHT: f32 = 130.0
+pub const BOAR_WARN: f32 = 0.7
+pub const SPITTER_GAP: f32 = 110.0
+pub const SPIT_EVERY: f32 = 3.0
+/// Most spitters alive at once, so the screen never fills with balls.
+pub const MAX_SPITTERS: u32 = 8
+pub const BALL_SPEED: f32 = 65.0
+pub const BALL_RADIUS: f32 = 4.0
+/// Damage of a ball you sent back to an enemy.
+pub const BALL_BACK: f32 = 40.0
+pub const MAX_PUDDLES: u64 = 60
+pub const PUDDLE_TIME: f32 = 4.0
+pub const PUDDLE_RADIUS: f32 = 10.0
+pub const PUDDLE_EVERY: f32 = 0.5
+pub const PUDDLE_DAMAGE: f32 = 4.0
+pub const ORC_WARN: f32 = 0.9
+pub const ORC_RADIUS: f32 = 42.0
+pub const GHOST_SIGHT: f32 = 70.0
+pub const GHOST_WARN: f32 = 0.8
+/// How long someone hit by fear runs away.
+pub const FEAR_TIME: f32 = 2.0
+
+/// Where an enemy is in its attack.
+@derive(Copy, Eq, Show)
+pub enum Stage { Roam, WindUp, Strike, Recover }
+
+@derive(Copy)
+pub struct Enemy {
+    pub kind: Kind
+    pub x: f32
+    pub y: f32
+    /// Knockback velocity, on top of walking.
+    pub kx: f32 = 0.0
+    pub ky: f32 = 0.0
+    pub hp: f32
+    /// Seconds left of the white hit flash.
+    pub flash: f32 = 0.0
+    /// Animation clock.
+    pub t: f32 = 0.0
+    /// Its attack: the stage, seconds left of it, and seconds until it may start another.
+    pub stage: Stage = .Roam
+    pub left: f32 = 0.0
+    pub wait: f32 = 0.0
+    /// The direction of a charge or lunge, or the spot a hammer will hit.
+    pub to_x: f32 = 0.0
+    pub to_y: f32 = 0.0
+    /// Seconds of fire left, until it bites again, and until it may spread again.
+    pub burn: f32 = 0.0
+    pub burn_in: f32 = 0.0
+    pub spread_in: f32 = 0.0
+    /// Stacks of poison, seconds until they wear off, and until they bite again.
+    pub poison: f32 = 0.0
+    pub poison_t: f32 = 0.0
+    pub poison_in: f32 = 0.0
+    /// Seconds of bleeding left, and until it bites again.
+    pub bleed: f32 = 0.0
+    pub bleed_in: f32 = 0.0
+    /// Seconds until thorns can prick it again.
+    pub thorn_in: f32 = 0.0
+    /// Seconds left of standing stunned, until lightning can stun it again, and of running scared.
+    pub stun: f32 = 0.0
+    pub shock_in: f32 = 0.0
+    pub fear: f32 = 0.0
+    /// The last dash and the last blade wave that hit it.
+    pub dashed: u16 = 0
+    pub waved: u32 = 0
+    /// Tells enemies apart for arrows, which must not hit one twice. 0 until the first arrow gets close.
+    pub id: u16 = 0
+}
+
+/// Enemies that will appear together.
+@derive(Copy)
+pub struct Batch { pub kind: Kind, pub n: u32 }
+
+/// A ball spat at you. `back` once you turned it around: then it hits enemies instead.
+@derive(Copy)
+pub struct Ball { pub x: f32, pub y: f32, pub vx: f32, pub vy: f32, pub life: f32, pub back: bool = false }
+
+/// Slime a snail left behind.
+@derive(Copy)
+pub struct Puddle { pub x: f32, pub y: f32, pub life: f32 }
+
+pub fn Kind.breed(k: Kind) -> Breed {
+    let ix: u64 = match k { .Slime => 0, .Bat => 1, .Brute => 2, .King => 3, .Mite => 4, .Boar => 5, .Spitter => 6, .Snail => 7, .Orc => 8, .Ghost => 9, .Beetle => 10 }
+    ENEMIES[ix]
+}
+
+pub fn Kind.max_hp(k: Kind) -> f32 { k.breed().hp }
+
+pub fn Kind.damage(k: Kind) -> f32 { k.breed().damage }
+
+pub fn Kind.speed(k: Kind) -> f32 { k.breed().speed }
+
+pub fn Kind.radius(k: Kind) -> f32 { k.breed().radius }
+
+pub fn Kind.give(k: Kind) -> f32 { k.breed().give }
+
+pub fn Kind.points(k: Kind) -> u32 { k.breed().points }
+
+/// Whether it is in the air, where trees and rocks don't matter.
+pub fn Kind.flies(k: Kind) -> bool { k is .Bat | .Ghost }
+
+/// Whether it gets about by hopping.
+pub fn Kind.hops(k: Kind) -> bool { k is .Slime | .Brute | .King }
+
+/// Health lost by bumping into it. Boars and orcs save their strength for the real attack.
+pub fn Enemy.touch(e: Enemy) -> f32 {
+    match e.kind {
+        .Boar => if e.stage is .Strike { e.kind.damage() } else { e.kind.damage() * 0.5 }
+        .Orc => e.kind.damage() * 0.5
+        .Ghost => if e.hidden() { 0.0 } else { e.kind.damage() }
+        _ => e.kind.damage()
+    }
+}
+
+/// Whether it is a ghost you can't see.
+pub fn Enemy.hidden(e: Enemy) -> bool { e.kind is .Ghost && e.stage is .Roam }
+
+/// Whether anything can hit `e` now. Nothing reaches the king in mid-air.
+pub fn Game.can_hit(g: Game, e: Enemy) -> bool { e.hp > 0.0 && !(e.kind is .King && g.boss.act is .Leap) }
+
+/// Whether you, or anything that seeks its target, can aim at `e` now. Explosions don't need to see.
+pub fn Game.can_target(g: Game, e: Enemy) -> bool { g.can_hit(e) && !e.hidden() }
+
+/// The health `e` came with.
+pub fn Game.full_hp(g: Game, e: Enemy) -> f32 { hp_in(e.kind, g.wave) }
+
+/// What `e` takes off every hit now.
+pub fn Game.armor_of(g: Game, e: Enemy) -> f32 { e.kind.breed().armor * (1.0 + HARDER * e.kind.waves_since(g.wave)) }
+
+// How waves get harder: a bigger budget, spent faster, on tougher kinds. Each enemy also gets a little
+// stronger every wave, always by the same amount, just as your upgrades add the same each time. If one
+// of the two multiplied instead, it would run away from the other.
+
+/// Shares of its health, damage and armor that an enemy gains every wave.
+pub const TOUGHER: f32 = 0.05
+pub const FIERCER: f32 = 0.02
+pub const HARDER: f32 = 0.04
+
+/// Waves since `k` first came. Growth counts from there, so a new kind is never a wall.
+priv fn Kind.waves_since(k: Kind, wave: u32) -> f32 {
+    let from: u32 = std.num.max(1, k.breed().from)
+    if wave > from { (wave - from).to_f32() } else { 0.0 }
+}
+
+/// The health `kind` comes with in a wave. The king counts his visits instead.
+pub fn hp_in(kind: Kind, wave: u32) -> f32 {
+    if kind is .King { king_health(wave) } else { std.f32.round(kind.max_hp() * (1.0 + TOUGHER * kind.waves_since(wave))) }
+}
+
+/// How much harder than at first everything hits in a wave.
+pub fn fierceness(wave: u32) -> f32 { 1.0 + FIERCER * (wave - 1).to_f32() }
+
+/// What a wave may spend on enemies; a slime costs 2. It grows faster and faster, because so do you. A
+/// boss leaves only half for the others.
+pub fn wave_budget(wave: u32) -> u32 {
+    let n: u32 = std.num.min(1500, 16 + wave * 10 + wave * wave / 2)
+    if is_boss_wave(wave) { n / 2 } else { n }
+}
+
+/// Seconds between spawns, for enemies that cost as much as a slime.
+pub fn spawn_gap(wave: u32) -> f32 { std.f32.max(0.04, 1.0 / (1.0 + (wave - 1).to_f32() * 0.3)) }
+
+/// A random position in a list of `n`.
+pub fn roll_index(mut g: Game, n: u64) -> u64 { std.num.min(n - 1, (roll(mut g) * n.to_f32()).to_u64()) }
+
+/// The kind that comes for the first time in this wave.
+priv fn debut(wave: u32) -> Option<Kind> {
+    for k in KINDS { if k.breed().from == wave && wave > 1 { return .Some(k) } }
+    .None
+}
+
+/// Buys one group of `kind` with what is left of the budget.
+priv fn buy(mut g: Game, kind: Kind, left: u32) -> u32 {
+    let b: Breed = kind.breed()
+    let n: u32 = b.group + (if b.more > 0 { (roll(mut g) * (b.more + 1).to_f32()).to_u32() } else { 0 })
+    let n: u32 = std.num.min(n, left / b.cost)
+    g.coming.push(Batch { kind, n })
+    n * b.cost
+}
+
+/// Decides who comes in this wave. When a kind is new, it is mostly that one and slimes, so you can
+/// learn it.
+pub fn plan_wave(mut g: Game) {
+    let left: u32 = wave_budget(g.wave)
+    g.coming = []
+    let new: Option<Kind> = debut(g.wave)
+    if new is .Some(kind) {
+        let part: u32 = left * 3 / 5
+        while part >= kind.breed().cost * kind.breed().group {
+            let spent: u32 = buy(mut g, kind, part)
+            part -= spent
+            left -= spent
+        }
+    }
+    loop {
+        let total: f32 = 0.0
+        for k in KINDS { total += pull(k, g.wave, left, new.is_some()) }
+        if total <= 0.0 { break }
+        let at: f32 = roll(mut g) * total
+        let kind: Kind = .Slime
+        for k in KINDS {
+            let p: f32 = pull(k, g.wave, left, new.is_some())
+            if at >= 0.0 && p > 0.0 { kind = k }
+            at -= p
+        }
+        left -= buy(mut g, kind, left)
+    }
+    // Shuffle, so they come mixed.
+    for i in 1..g.coming.len() {
+        let j: u64 = roll_index(mut g, i + 1)
+        let b: Batch = g.coming[i]
+        g.coming[i] = g.coming[j]
+        g.coming[j] = b
+    }
+}
+
+/// How likely `k` is to be bought next; 0 if it can't be.
+priv fn pull(k: Kind, wave: u32, left: u32, only_slimes: bool) -> f32 {
+    let b: Breed = k.breed()
+    if wave < b.from || b.cost * b.group > left || (only_slimes && !(k is .Slime)) { return 0.0 }
+    // Slimes make room for the others over time, and those with a real attack come more and more.
+    if k is .Slime { std.f32.max(2.0, b.often - wave.to_f32() * 0.25) } else if b.cost >= 5 { b.often * (1.0 + (wave - b.from).to_f32() * 0.06) } else { b.often }
+}
+
+/// Enemies of this wave that have not appeared yet.
+pub fn Game.to_come(g: Game) -> u32 {
+    let n: u32 = 0
+    for b in g.coming { n += b.n }
+    n
+}
+
+/// The next batch that may appear now.
+priv fn next_batch(g: Game) -> Option<u64> {
+    let spitters: u32 = 0
+    for e in g.enemies { if e.kind is .Spitter { spitters += 1 } }
+    for i in 0..g.coming.len() {
+        let b: Batch = g.coming[i]
+        if b.kind is .Spitter && spitters >= MAX_SPITTERS { continue }
+        if g.enemies.len() + b.n.to_u64() <= MAX_ENEMIES { return .Some(i) }
+    }
+    .None
+}
+
+pub fn spawn(mut g: Game) {
+    if is_boss_wave(g.wave) && !g.boss.came && g.phase_t > 0.8 { bring_boss(mut g) }
+    g.spawn_in -= DT
+    if g.spawn_in > 0.0 { return }
+    let .Some(at) = next_batch(g) else { return }
+    let b: Batch = g.coming[at]
+    let last: u64 = g.coming.len() - 1
+    g.coming[at] = g.coming[last]
+    g.coming.truncate(last)
+    // Expensive ones take longer, so a wave of orcs lasts as long as a wave of slimes.
+    g.spawn_in = spawn_gap(g.wave) * (b.kind.breed().cost * b.n).to_f32() / 2.0
+    let (x, y) = edge(mut g)
+    if b.kind is .Mite { g.say(CHITTER) }
+    for _ in 0..b.n {
+        let t: f32 = roll(mut g)
+        let ox: f32 = if b.n > 1 { roll(mut g) * 28.0 - 14.0 } else { 0.0 }
+        let oy: f32 = if b.n > 1 { roll(mut g) * 28.0 - 14.0 } else { 0.0 }
+        g.enemies.push(Enemy { kind: b.kind, x: x + ox, y: y + oy, hp: hp_in(b.kind, g.wave), t, wait: t })
+    }
+}
+
+/// How high a slime is in its hop, 0..1; 0 while it sits on the ground.
+pub fn hop(e: Enemy) -> f32 { std.f32.max(0.0, std.f32.sin(e.t * 6.0)) }
+
+/// Hoppers only travel during the airborne half of their cycle.
+priv fn gait(e: Enemy) -> f32 { if !e.kind.hops() { 1.0 } else if hop(e) > 0.0 { 1.7 } else { 0.3 } }
+
+priv fn Enemy.go(mut e: Enemy, stage: Stage, left: f32) {
+    e.stage = stage
+    e.left = left
+}
+
+/// One enemy's own walking and attacking this tick: the velocity it wants. (`dx`, `dy`) points at you,
+/// `d` away.
+priv fn steer(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, pace: f32) -> (f32, f32) {
+    if pace <= 0.0 { return (0.0, 0.0) }
+    let speed: f32 = e.kind.speed() * pace * gait(e)
+    e.wait = std.f32.max(0.0, e.wait - DT * pace)
+    e.left = std.f32.max(0.0, e.left - DT * pace)
+    let done: bool = e.left <= 0.0
+    match e.kind {
+        .Bat => {
+            // Bats weave from side to side on the way in.
+            let weave: f32 = std.f32.sin(e.t * 5.0) * 34.0 * pace
+            (dx * speed - dy * weave, dy * speed + dx * weave)
+        }
+        .Boar => match e.stage {
+            .Roam => {
+                if e.wait <= 0.0 && d < BOAR_SIGHT {
+                    // The direction is settled now: a step aside is enough.
+                    e.to_x = dx
+                    e.to_y = dy
+                    e.go(.WindUp, BOAR_WARN)
+                    g.say(SQUEAL)
+                }
+                (dx * speed, dy * speed)
+            }
+            .WindUp => { if done { e.go(.Strike, BOAR_RUN / BOAR_SPEED) }; (0.0, 0.0) }
+            .Strike => { if done { e.go(.Recover, 1.0) }; (e.to_x * BOAR_SPEED * pace, e.to_y * BOAR_SPEED * pace) }
+            .Recover => { if done { e.go(.Roam, 0.0); e.wait = 1.5 }; (0.0, 0.0) }
+        }
+        .Spitter => spitter(mut g, mut e, dx, dy, d, speed)
+        .Snail => {
+            if e.wait <= 0.0 {
+                e.wait = 1.5
+                if g.puddles.len() < MAX_PUDDLES { g.puddles.push(Puddle { x: e.x, y: e.y, life: PUDDLE_TIME }) }
+            }
+            (dx * speed, dy * speed)
+        }
+        .Orc => match e.stage {
+            .Roam => {
+                if e.wait <= 0.0 && d < 52.0 {
+                    let far: f32 = std.f32.min(d, 40.0)
+                    e.to_x = e.x + dx * far
+                    e.to_y = e.y + dy * far
+                    e.go(.WindUp, ORC_WARN)
+                    g.say(GRUNT)
+                }
+                (dx * speed, dy * speed)
+            }
+            .WindUp => { if done { e.go(.Recover, 0.8); hammer(mut g, e) }; (0.0, 0.0) }
+            _ => { if done { e.go(.Roam, 0.0); e.wait = 0.6 }; (0.0, 0.0) }
+        }
+        .Ghost => match e.stage {
+            .Roam => {
+                if e.wait <= 0.0 && d < GHOST_SIGHT { e.go(.WindUp, GHOST_WARN); g.say(MOAN) }
+                // After a lunge it slips away first.
+                let way: f32 = if e.wait > 0.0 && d < SPITTER_GAP { -1.0 } else { 1.0 }
+                (dx * speed * way, dy * speed * way)
+            }
+            .WindUp => {
+                if done { e.to_x = dx; e.to_y = dy; e.go(.Strike, 0.4) }
+                (0.0, 0.0)
+            }
+            .Strike => { if done { e.go(.Recover, 1.2) }; (e.to_x * 200.0 * pace, e.to_y * 200.0 * pace) }
+            .Recover => { if done { e.go(.Roam, 0.0); e.wait = 2.0 }; (0.0, 0.0) }
+        }
+        _ => (dx * speed, dy * speed)
+    }
+}
+
+/// Keeps its distance and spits when it can see you.
+priv fn spitter(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, speed: f32) -> (f32, f32) {
+    if e.stage is .WindUp {
+        if e.left <= 0.0 {
+            g.say(SPIT)
+            g.balls.push(Ball { x: e.x + dx * 8.0, y: e.y + dy * 8.0, vx: dx * BALL_SPEED, vy: dy * BALL_SPEED, life: 6.0 })
+            e.go(.Roam, 0.0)
+            e.wait = SPIT_EVERY
+        }
+        return (0.0, 0.0)
+    }
+    let seen: bool = std.f32.abs(dx * d) < VIEW_W - 8.0 && std.f32.abs(dy * d) < VIEW_H - 14.0
+    if e.wait <= 0.0 && seen { e.go(.WindUp, 0.45) }
+    if d > SPITTER_GAP + 12.0 { return (dx * speed, dy * speed) }
+    if d < SPITTER_GAP - 15.0 { return (0.0 - dx * speed, 0.0 - dy * speed) }
+    let side: f32 = std.f32.sin(e.t * 0.8) * 0.5
+    (0.0 - dy * speed * side, dx * speed * side)
+}
+
+/// The orc's hammer comes down on the marked circle.
+priv fn hammer(mut g: Game, e: Enemy) {
+    g.say(HAMMER)
+    g.shake = std.f32.max(g.shake, 0.2)
+    burst(mut g, e.to_x, e.to_y, 14, 0xc9b28a)
+    if g.safe <= 0.0 && length(g.x - e.to_x, g.y - e.to_y) < ORC_RADIUS { hurt(mut g, e.kind.damage()) }
+}
+
+pub fn move_enemies(mut g: Game) {
+    let n: u64 = g.enemies.len()
+    for i in 0..n {
+        let e: Enemy = g.enemies[i]
+        let over: bool = g.is_over()
+        let pace: f32 = if e.stun > 0.0 { 0.0 } else { g.pace() * g.drag(e.x, e.y) }
+        // A stun or a fright breaks off an attack.
+        if (e.stun > 0.0 || e.fear > 0.0) && e.stage is .WindUp | .Strike { e.go(.Roam, 0.0); e.wait = 1.0 }
+        e.stun = std.f32.max(0.0, e.stun - DT)
+        e.shock_in = std.f32.max(0.0, e.shock_in - DT)
+        e.t += DT * pace
+        e.flash = std.f32.max(0.0, e.flash - DT)
+        // The king stands still to crouch, and `run_boss` moves him through the air.
+        if e.kind is .King && !(g.boss.act is .Walk) { g.enemies[i] = e; continue }
+        let dx: f32 = g.x - e.x
+        let dy: f32 = g.y - e.y
+        let d: f32 = std.f32.max(length(dx, dy), 0.01)
+        let (vx, vy): (f32, f32) = if over || e.fear > 0.0 {
+            // Once you are down everyone wanders off; those in fear run.
+            let away: f32 = e.kind.speed() * gait(e) * pace * (if over { -0.6 } else { -1.8 })
+            (dx / d * away, dy / d * away)
+        } else { steer(mut g, mut e, dx / d, dy / d, d, pace) }
+        e.fear = std.f32.max(0.0, e.fear - DT)
+        let charging: bool = e.kind is .Boar && e.stage is .Strike
+        vx += e.kx
+        vy += e.ky
+        e.kx = e.kx * 0.86
+        e.ky = e.ky * 0.86
+        // Shoulder other enemies aside so they form a crowd and not a stack.
+        let r: f32 = e.kind.radius()
+        if !charging && !(e.kind is .King) {
+            for j in 0..n {
+                if j == i { continue }
+                let o: Enemy = g.enemies[j]
+                let sx: f32 = e.x - o.x
+                let sy: f32 = e.y - o.y
+                let gap: f32 = length(sx, sy)
+                if gap < r + o.kind.radius() && gap > 0.01 {
+                    vx += sx / gap * 26.0
+                    vy += sy / gap * 26.0
+                }
+            }
+        }
+        let nx: f32 = e.x + vx * DT
+        let ny: f32 = e.y + vy * DT
+        let (x, y): (f32, f32) = if e.kind.flies() { (nx, ny) } else { collide(nx, ny, r * 0.7, g.seed) }
+        if charging && (x != nx || y != ny) {
+            // Head first into a tree.
+            e.go(.Recover, 1.5)
+            g.say(BONK)
+            burst(mut g, x, y, 8, 0xc9b28a)
+        }
+        e.x = x
+        e.y = y
+        g.enemies[i] = e
+    }
+    // Anyone left far behind comes back at the edge of the view, so a wave never ends in a search.
+    if g.is_over() { return }
+    for i in 0..g.enemies.len() {
+        if length(g.enemies[i].x - g.x, g.enemies[i].y - g.y) > 330.0 {
+            let (x, y) = edge(mut g)
+            g.enemies[i].x = x
+            g.enemies[i].y = y
+        }
+    }
+}
+
+/// Turns ball `i` around, away from you. From now on it hits enemies.
+pub fn send_back(mut g: Game, i: u64) {
+    let b: Ball = g.balls[i]
+    let dx: f32 = b.x - g.x
+    let dy: f32 = b.y - g.y
+    let d: f32 = std.f32.max(length(dx, dy), 0.01)
+    b.vx = dx / d * BALL_SPEED * 3.0
+    b.vy = dy / d * BALL_SPEED * 3.0
+    b.life = 2.0
+    b.back = true
+    g.balls[i] = b
+}
+
+/// Moves the balls. One that hits you goes through `hurt`, so dodge, shield and armor all count.
+pub fn run_balls(mut g: Game) {
+    let body: f32 = 5.0 * g.stat(SIZE)
+    let i: u64 = 0
+    while i < g.balls.len() {
+        let b: Ball = g.balls[i]
+        let pace: f32 = if b.back { 1.0 } else { g.pace() * g.drag(b.x, b.y) }
+        b.life -= DT * pace
+        b.x += b.vx * DT * pace
+        b.y += b.vy * DT * pace
+        g.balls[i] = b
+        let hit: bool = !b.back && g.safe <= 0.0 && length(b.x - g.x, b.y - g.y) < BALL_RADIUS + body
+        let gone: bool = b.life <= 0.0 || hit
+        if b.back {
+            for j in 0..g.enemies.len() {
+                let e: Enemy = g.enemies[j]
+                if !gone && g.can_hit(e) && length(e.x - b.x, e.y - b.y) < e.kind.radius() + BALL_RADIUS {
+                    wound(mut g, j, BALL_BACK, false, .Always)
+                    gone = true
+                }
+            }
+        }
+        if !gone { i += 1; continue }
+        let last: u64 = g.balls.len() - 1
+        g.balls[i] = g.balls[last]
+        g.balls.truncate(last)
+        // You are safe for a moment now, so no other ball can hit this tick; and `hurt` may end the run.
+        if hit { hurt(mut g, Kind.Spitter.damage()); return }
+    }
+}
+
+/// Puddles are poison, so armor doesn't help. They don't go through `hurt`: that would shove enemies away, use up a shield
+/// and make you safe for a while, which would be worth standing in one for.
+pub fn run_puddles(mut g: Game) {
+    g.puddle_in = std.f32.max(0.0, g.puddle_in - DT)
+    let inside: bool = false
+    for i in 0..g.puddles.len() {
+        let p: Puddle = g.puddles[i]
+        g.puddles[i].life -= DT
+        if length(p.x - g.x, p.y - g.y) < PUDDLE_RADIUS { inside = true }
+    }
+    g.puddles.retain { p => p.life > 0.0 }
+    if !inside || g.puddle_in > 0.0 || g.safe > 0.0 { return }
+    g.puddle_in = PUDDLE_EVERY
+    g.hp = std.f32.max(0.0, g.hp - PUDDLE_DAMAGE * fierceness(g.wave))
+    g.say(SQUELCH)
+    let x: f32 = g.x
+    let y: f32 = g.y
+    burst(mut g, x, y, 4, 0x9be34a)
+    if g.hp <= 0.0 { fall(mut g) }
+}

@@ -1,20 +1,19 @@
-/// The powers bosses hand out, and how burn, poison and lightning work (see `defense.blood` for the
-/// other two). Their numbers are ordinary stats in
-/// `stats.blood`, which join the upgrade cards once you own the power.
+/// How burn, poison and lightning work, and what specials add to them (see `specials.blood`). Their
+/// numbers are ordinary stats in `stats.blood`, which join the upgrade cards once you own the power.
 ///
 /// - Burn never stacks, but it spreads: to enemies close by, and through flames left where one died.
 ///   It spreads on a clock of its own, however fast it bites.
 /// - Poison stacks and never spreads. Only your own hits add it, and it wears off quickly.
 /// - Lightning strikes at once and jumps. It is the only one that borrows damage from your weapon.
 ///
-/// None of them can crit. Fire and poison bite at most twice a second (see `bite_rate`).
+/// Armor stops lightning like any hit, but fire, poison and bleeding go around it.
+/// None of them can crit without Volatile. Fire and poison bite at most twice a second (see `bite_rate`).
 namespace meadow
 
-pub const EFFECTS: [Source; 5] = [.Burn, .Poison, .Lightning, .Shield, .Hearts]
 /// Most lightning bolts started in one tick, so absurd builds stay playable.
 pub const MAX_ZAPS: u32 = 40
-/// Keeps absurd builds from running out of numbers.
-pub const MOST_DAMAGE: f32 = 1000000000000.0
+/// The most one hit can do. Good late builds do a few hundred; this keeps absurd ones readable.
+pub const MOST_DAMAGE: f32 = 999.0
 /// How close, edge to edge, fire can jump from one enemy to another.
 pub const SPREAD_GAP: f32 = 16.0
 /// Seconds between two chances to spread.
@@ -28,23 +27,19 @@ pub const BOLT_TIME: f32 = 0.16
 pub fn Source.name(s: Source) -> view str {
     match s { .Always => "YOU", .Burn => "BURN", .Poison => "POISON", .Lightning => "LIGHTNING", .Shield => "SHIELD", .Hearts => "HEART RUSH"
         .Dash => "DASH", .Blast => "SHOCKWAVE", .Slow => "SLOW TIME"
-        .Sword => "KNIGHT", .Bow => "ARCHER", .Staff => "MAGE", .Dagger => "ROGUE" }
+        .Sword => "KNIGHT", .Bow => "ARCHER", .Staff => "MAGE", .Dagger => "ROGUE"
+        .Bleed => "BLEED", .Field => "FIELD" }
 }
 
 pub fn Source.color(s: Source) -> u32 {
     match s { .Always => 0xffffff, .Burn => 0xff9a3d, .Poison => 0x9be34a, .Lightning => 0x8fd8ff, .Shield => 0x5fe0c8, .Hearts => 0xff8fa3
         .Dash => 0xf4e3a1, .Blast => 0xffb27a, .Slow => 0xb9a5f5
-        .Sword => 0x7fa8ee, .Bow => 0x7fce6b, .Staff => 0xb68cf0, .Dagger => 0xe0687a }
+        .Sword => 0x7fa8ee, .Bow => 0x7fce6b, .Staff => 0xb68cf0, .Dagger => 0xe0687a
+        .Bleed => 0xe0394f, .Field => 0xb9a5f5 }
 }
 
 pub fn Source.about(s: Source) -> view str {
     match s {
-        .Always => ""
-        .Burn => "FIRE LASTS LONG. IT SPREADS TO ENEMIES CLOSE BY AND STAYS WHERE THEY DIE"
-        .Poison => "YOUR HITS STACK POISON. EVERY STACK HURTS MORE BUT IT WEARS OFF FAST"
-        .Lightning => "STRIKES AT ONCE AND JUMPS BETWEEN ENEMIES. YOUR WEAPON ADDS TO ITS DAMAGE"
-        .Shield => "BLOCKS ONE HIT COMPLETELY. COMES BACK AFTER A WHILE"
-        .Hearts => "EAT HEARTS AT FULL HEALTH TO GO ABOVE IT. EACH ONE BOOSTS REGEN AND ARMOR"
         .Dash => "RUSH STRAIGHT THROUGH ENEMIES. IT HURTS THEM AND NOTHING CAN HURT YOU"
         .Blast => "HIT EVERYONE AROUND YOU AT ONCE. THROWS THEM BACK AND STUNS THEM"
         .Slow => "ENEMIES SLOW DOWN WHILE YOU KEEP YOUR SPEED AND ATTACK EVEN FASTER"
@@ -52,7 +47,18 @@ pub fn Source.about(s: Source) -> view str {
         .Bow => "SHOOTS FROM FAR AWAY. ARROWS PIERCE AND CURVE AND CAN LEARN TO SPLIT"
         .Staff => "CASTS SLOW ORBS THAT PULL ENEMIES TOGETHER AND EXPLODE"
         .Dagger => "STABS STRAIGHT AHEAD VERY FAST. BUILDS UP COMBOS AND DODGES HITS"
+        // Specials tell about themselves.
+        _ => ""
     }
+}
+
+/// Whether armor doesn't stop it.
+pub fn Source.seeps(s: Source) -> bool { s is .Burn | .Poison | .Bleed }
+
+/// Its position in `Game.dealt`.
+pub fn Source.ix(s: Source) -> u64 {
+    match s { .Always => 0, .Burn => 1, .Poison => 2, .Lightning => 3, .Shield => 4, .Hearts => 5, .Dash => 6, .Blast => 7, .Slow => 8
+        .Sword => 9, .Bow => 10, .Staff => 11, .Dagger => 12, .Bleed => 13, .Field => 14 }
 }
 
 /// Fire on the ground.
@@ -64,45 +70,71 @@ pub struct Flame { pub x: f32, pub y: f32, pub life: f32 }
 pub struct Bolt { pub x0: f32, pub y0: f32, pub x1: f32, pub y1: f32, pub life: f32 }
 
 pub fn Game.owns(g: Game, s: Source) -> bool {
-    match s { .Always => true, .Burn => g.owned[0], .Poison => g.owned[1], .Lightning => g.owned[2], .Shield => g.owned[3], .Hearts => g.owned[4]
+    match s { .Always => true, .Burn => g.has(SP_BURN), .Poison => g.has(SP_POISON), .Lightning => g.has(SP_LIGHTNING)
+        .Shield => g.has(SP_SHIELD), .Hearts => g.has(SP_HEARTS), .Bleed => g.has(SP_BLEED), .Field => g.has(SP_TEAR)
         .Dash | .Blast | .Slow => g.ability == s
         .Sword | .Bow | .Staff | .Dagger => g.weapon == s }
 }
 
-/// Gives power `i` of `EFFECTS`.
-pub fn grant(mut g: Game, i: u64) {
-    g.owned[i] = true
-    if EFFECTS[i] is .Shield {
-        g.shields = whole(g.stat(SHIELD_MAX))
-        g.shield_in = g.stat(SHIELD_TIME)
+/// Everything a hit on enemy `i` brings along. `odds` scales all the chances: 1 for your weapon.
+pub fn afflict(mut g: Game, i: u64, odds: f32) {
+    if g.has(SP_BURN) && roll(mut g) < g.stat(BURN_CHANCE) * odds {
+        if g.has(SP_COMBUST) && g.enemies[i].poison >= 3.0 { combust(mut g, i) }
+        ignite(mut g, i)
     }
-}
-
-/// The powers a boss can still give, as positions in `EFFECTS`.
-pub fn Game.gifts(g: Game) -> Vec<u64> {
-    let left: Vec<u64> = []
-    for i in 0..EFFECTS.len() { if !g.owned[i] { left.push(i) } }
-    left
-}
-
-/// Everything your weapon's hit on enemy `i` brings along.
-pub fn afflict(mut g: Game, i: u64) {
-    if g.owned[0] && roll(mut g) < g.stat(BURN_CHANCE) { ignite(mut g, i) }
-    if g.owned[1] && roll(mut g) < g.stat(POISON_CHANCE) {
-        // The wait since its last bite still counts, so poisoning it anew can't make it bite sooner.
-        if g.enemies[i].poison <= 0.0 { g.enemies[i].poison_in = std.f32.max(FIRST_BITE, g.enemies[i].poison_in) }
-        let most: f32 = whole(g.stat(POISON_MAX)).to_f32()
-        g.enemies[i].poison = std.f32.min(most, g.enemies[i].poison + whole(g.stat(POISON_STACKS)).to_f32())
-        g.enemies[i].poison_t = g.stat(POISON_TIME)
-    }
-    if g.owned[2] {
+    if g.has(SP_POISON) && roll(mut g) < g.stat(POISON_CHANCE) * odds { add_poison(mut g, i, whole(g.stat(POISON_STACKS)).to_f32()) }
+    if g.has(SP_LIGHTNING) {
         // Past 100%, every hit is certain to call lightning and may call it again.
-        let chance: f32 = g.stat(ZAP_CHANCE)
+        let chance: f32 = g.stat(ZAP_CHANCE) * odds
         while chance > 0.0 {
             if roll(mut g) < chance { call_lightning(mut g, i) }
             chance -= 1.0
         }
     }
+    if g.has(SP_BLEED) && roll(mut g) < 0.25 * odds {
+        if g.enemies[i].bleed <= 0.0 { g.enemies[i].bleed_in = std.f32.max(FIRST_BITE, g.enemies[i].bleed_in) }
+        g.enemies[i].bleed = BLEED_TIME
+    }
+}
+
+/// Adds `n` stacks of poison and starts its time over.
+priv fn add_poison(mut g: Game, i: u64, n: f32) {
+    // The wait since its last bite still counts, so poisoning it anew can't make it bite sooner.
+    if g.enemies[i].poison <= 0.0 { g.enemies[i].poison_in = std.f32.max(FIRST_BITE, g.enemies[i].poison_in) }
+    let most: f32 = whole(g.stat(POISON_MAX)).to_f32()
+    g.enemies[i].poison = std.f32.min(most, g.enemies[i].poison + n)
+    g.enemies[i].poison_t = g.stat(POISON_TIME)
+}
+
+/// Contagion: half the poison of a dead enemy goes to everyone close by. Halving makes sure it ends.
+pub fn pass_poison(mut g: Game, dead: Enemy) {
+    let n: f32 = std.f32.floor(dead.poison / 2.0)
+    if n < 1.0 { return }
+    show_ring(mut g, dead.x, dead.y, 45.0, 0x9be34a)
+    for j in 0..g.enemies.len() {
+        let o: Enemy = g.enemies[j]
+        if g.can_hit(o) && length(o.x - dead.x, o.y - dead.y) < 45.0 + o.kind.radius() { add_poison(mut g, j, n) }
+    }
+}
+
+/// Combustion: all the poison in enemy `i` goes up at once, and hits everyone around it.
+priv fn combust(mut g: Game, i: u64) {
+    let e: Enemy = g.enemies[i]
+    let power: f32 = g.stat(POISON_DAMAGE) * e.poison * COMBUST_BITES
+    g.enemies[i].poison = 0.0
+    g.say(BOOM)
+    show_ring(mut g, e.x, e.y, COMBUST_RADIUS, 0xff9a3d)
+    burst(mut g, e.x, e.y, 10, 0x9be34a)
+    for j in 0..g.enemies.len() {
+        let o: Enemy = g.enemies[j]
+        if g.can_hit(o) && length(o.x - e.x, o.y - e.y) < COMBUST_RADIUS + o.kind.radius() { effect_hit(mut g, j, power, .Burn) }
+    }
+}
+
+/// Damage from an effect. It can only crit with Volatile, and then only once.
+priv fn effect_hit(mut g: Game, i: u64, amount: f32, source: Source) {
+    let crit: bool = g.has(SP_VOLATILE) && roll(mut g) < g.stat(CRIT_CHANCE)
+    wound(mut g, i, if crit { amount * g.stat(CRIT_DAMAGE) } else { amount }, crit, source)
 }
 
 /// Sets enemy `i` on fire for the full time, or starts the time over if it burns already.
@@ -111,6 +143,10 @@ priv fn ignite(mut g: Game, i: u64) {
         g.enemies[i].burn_in = std.f32.max(FIRST_BITE, g.enemies[i].burn_in)
         g.enemies[i].spread_in = SPREAD_EVERY
         g.say(SIZZLE)
+        if g.has(SP_PANIC) && !(g.enemies[i].kind is .King) && roll(mut g) < 0.4 {
+            g.enemies[i].fear = FEAR_TIME
+            g.say(SHRIEK)
+        }
     }
     g.enemies[i].burn = g.stat(BURN_TIME)
 }
@@ -150,7 +186,7 @@ priv fn next_target(g: Game, from: u64, visits: [u32], most: u32) -> Option<u64>
     let best: f32 = g.stat(ZAP_RANGE)
     for j in 0..g.enemies.len() {
         let o: Enemy = g.enemies[j]
-        if j != from && visits[j] < most && g.can_hit(o) {
+        if j != from && visits[j] < most && g.can_target(o) {
             let gap: f32 = length(o.x - e.x, o.y - e.y) - o.kind.radius()
             if gap < best { best = gap; at = .Some(j) }
         }
@@ -177,7 +213,7 @@ priv fn zap(mut g: Game, first: u64) {
     g.say(ZAP)
     let visits: Vec<u32> = Vec.filled(g.enemies.len(), 0)
     let most: u32 = whole(g.stat(ZAP_REPEATS))
-    let power: f32 = g.stat(ZAP_DAMAGE) + g.stat(DAMAGE) * g.stat(ZAP_SHARE)
+    let power: f32 = g.stat(ZAP_DAMAGE) + g.damage() * g.stat(ZAP_SHARE)
     let x: f32 = g.x
     let y: f32 = g.y
     let at: u64 = first
@@ -187,7 +223,12 @@ priv fn zap(mut g: Game, first: u64) {
         if g.bolts.len() < 120 { g.bolts.push(Bolt { x0: x, y0: y, x1: e.x, y1: e.y, life: BOLT_TIME }) }
         x = e.x
         y = e.y
-        wound(mut g, at, power, false, .Lightning)
+        effect_hit(mut g, at, power, .Lightning)
+        // The pause between stuns keeps fast lightning from freezing everyone for good.
+        if g.has(SP_STATIC) && !(e.kind is .King) && e.shock_in <= 0.0 && roll(mut g) < 0.3 {
+            g.enemies[at].stun = std.f32.max(e.stun, 0.6)
+            g.enemies[at].shock_in = 2.6
+        }
         power = power * g.stat(ZAP_POWER)
         let .Some(next) = next_target(g, at, visits.view_of(), most) else { return }
         at = next
@@ -210,7 +251,7 @@ pub fn suffer(mut g: Game) {
             if bite { e.burn_in = 1.0 / bite_rate(g.stat(BURN_RATE)) }
             if jump { e.spread_in += SPREAD_EVERY }
             g.enemies[i] = e
-            if bite { wound(mut g, i, g.stat(BURN_DAMAGE), false, .Burn) }
+            if bite { effect_hit(mut g, i, g.stat(BURN_DAMAGE), .Burn) }
             if jump { spread(mut g, i) }
             // Counted down last, so a kill by the final bite still leaves a flame.
             if g.enemies[i].hp > 0.0 { g.enemies[i].burn -= DT }
@@ -223,7 +264,18 @@ pub fn suffer(mut g: Game) {
             if bite { e.poison_in = 1.0 / bite_rate(g.stat(POISON_RATE)) }
             if e.poison_t <= 0.0 { e.poison = 0.0 }
             g.enemies[i] = e
-            if bite { wound(mut g, i, g.stat(POISON_DAMAGE) * stacks, false, .Poison) }
+            if bite { effect_hit(mut g, i, g.stat(POISON_DAMAGE) * stacks, .Poison) }
         }
+        e = g.enemies[i]
+        e.bleed_in = std.f32.max(0.0, e.bleed_in - DT)
+        if e.hp > 0.0 && e.bleed > 0.0 {
+            let bite: bool = e.bleed_in <= 0.0
+            if bite { e.bleed_in = 1.0 }
+            e.bleed -= DT
+            g.enemies[i] = e
+            // Boss health is meant to last, so a boss bleeds a quarter as much.
+            let share: f32 = if e.kind is .King { BLEED_SHARE / 4.0 } else { BLEED_SHARE }
+            if bite { wound(mut g, i, g.full_hp(e) * share, false, .Bleed) }
+        } else { g.enemies[i] = e }
     }
 }

@@ -1,0 +1,194 @@
+/// A balance report: simple bots play every class with a few builds, and it prints how far they get and
+/// where their damage comes from. It finds outliers. It does not replace playing.
+///
+/// Two entries per class, so they can run side by side (about half a minute on eight cores):
+///
+///     for c in knight archer mage rogue; do for n in 1 2; do blood run meadow.report_${c}_$n & done; done; wait
+namespace meadow
+
+/// How a bot picks its cards.
+@derive(Copy, Eq, Show)
+priv enum Plan {
+    /// Whatever comes first.
+    Any
+    /// Its weapon, damage and crits.
+    Weapon
+    /// Burn, poison and lightning and all their stats.
+    Powers
+    /// Health, armor and healing.
+    Tank
+    /// The force field and standing still.
+    Field
+}
+
+priv const RUNS: u32 = 8
+/// Bots that get this far have proven their point.
+priv const LAST_WAVE: u32 = 31
+/// Ticks between two decisions: about as quick as a person who is paying attention.
+priv const REACTION: u32 = 18
+
+priv fn Plan.label(p: Plan) -> str { match p { .Any => "any   ", .Weapon => "weapon", .Powers => "powers", .Tank => "tank  ", .Field => "field " } }
+
+/// How much a plan wants an upgrade of stat `ix`.
+priv fn Plan.likes(p: Plan, ix: u64) -> f32 {
+    let source: Source = STATS[ix].source
+    let special: u64 = STATS[ix].needs
+    match p {
+        .Any => 1.0
+        .Weapon => if ix == DAMAGE || ix == ATTACK_SPEED { 5.0 } else if source is .Sword | .Bow | .Staff | .Dagger { 3.0 } else if ix == CRIT_CHANCE || ix == CRIT_DAMAGE || ix == RANGE { 3.0 } else { 1.0 }
+        .Powers => if source is .Burn | .Poison | .Lightning { 5.0 } else if ix == ATTACK_SPEED { 3.0 } else { 1.0 }
+        .Tank => if ix == MAX_HEALTH || ix == ARMOR || ix == REGEN || ix == HEALING || ix == THORNS { 5.0 } else if source is .Shield | .Hearts { 4.0 } else { 1.0 }
+        .Field => if special == SP_FIELD || special == SP_PUSH { 5.0 } else if ix == DAMAGE || ix == ATTACK_SPEED || ix == ARMOR { 3.0 } else { 1.0 }
+    }
+}
+
+priv fn Plan.wants(p: Plan, special: u64) -> f32 {
+    let class: bool = !(SPECIALS[special].class is .Always)
+    match p {
+        .Any => 1.0
+        .Weapon => if class { 5.0 } else if special == SP_GLASS || special == SP_PATIENCE { 4.0 } else { 1.0 }
+        .Powers => if special <= SP_LIGHTNING { 5.0 } else if is_follow_up(special) { 4.0 } else { 1.0 }
+        .Tank => if special == SP_SHIELD || special == SP_HEARTS || special == SP_REBIRTH || special == SP_STAND { 5.0 } else { 1.0 }
+        .Field => if special >= SP_FIELD { 5.0 } else { 1.0 }
+    }
+}
+
+/// Takes the card the plan likes best.
+priv fn choose(mut g: Game, p: Plan) {
+    let best: f32 = -1.0
+    let at: u64 = 0
+    for i in 0..g.card_count() {
+        let luck: f32 = (hash2(i.to_i32(), g.ticks.to_i32(), 5) & 255).to_f32() / 512.0
+        let v: f32 = luck + (if g.phase is .Gift { p.wants(g.gifts[i]) } else { p.likes(g.offers[i].stat) * (0.7 + 0.3 * g.offers[i].tier.steps()) })
+        if v > best { best = v; at = i }
+    }
+    if g.phase is .Gift { take_gift(mut g, g.gifts[at]) } else { take_offer(mut g, at) }
+}
+
+/// Where a bot walks: away from what is close, out of marked spots, and towards hearts when it needs
+/// them. A plain reflex, looking a moment ahead in eight directions.
+priv fn steer_bot(g: Game) -> u32 {
+    let best: f32 = 1000000.0
+    // Whoever fights up close has to let them come closer.
+    let shy: f32 = std.f32.min(55.0, g.reach() * 0.55)
+    let keys: u32 = 0
+    for way in [0u32, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_UP | KEY_LEFT, KEY_UP | KEY_RIGHT, KEY_DOWN | KEY_LEFT, KEY_DOWN | KEY_RIGHT] {
+        let (dx, dy): (f32, f32) = walk_dir(way)
+        let d: f32 = std.f32.max(1.0, length(dx, dy))
+        // A stander stays unless it really hurts.
+        let bad: f32 = if way == 0 && g.has(SP_STAND) { -0.8 } else { 0.0 }
+        for ahead in [14.0f32, 36.0f32] {
+            let x: f32 = g.x + dx / d * ahead
+            let y: f32 = g.y + dy / d * ahead
+            for e in g.enemies {
+                let gap: f32 = length(e.x - x, e.y - y) - e.kind.radius() - 5.0
+                if gap < shy && !e.hidden() { bad += 1.5 * (1.0 - std.f32.max(gap, 0.0) / shy) + (if gap < 3.0 { 1.5 } else { 0.0 }) }
+                if e.kind is .Orc && e.stage is .WindUp && length(e.to_x - x, e.to_y - y) < ORC_RADIUS + 4.0 { bad += 6.0 }
+                if e.kind is .Boar && e.stage is .WindUp | .Strike {
+                    let along: f32 = (x - e.x) * e.to_x + (y - e.y) * e.to_y
+                    let across: f32 = std.f32.abs((x - e.x) * e.to_y - (y - e.y) * e.to_x)
+                    if along > 0.0 && along < BOAR_RUN + 10.0 && across < 17.0 { bad += 4.0 }
+                }
+            }
+            if g.boss.act is .Leap && length(g.boss.to_x - x, g.boss.to_y - y) < SLAM_RADIUS + 6.0 { bad += 6.0 }
+            for b in g.balls { if !b.back && length(b.x + b.vx * 0.3 - x, b.y + b.vy * 0.3 - y) < 16.0 { bad += 3.0 } }
+            for p in g.puddles { if length(p.x - x, p.y - y) < PUDDLE_RADIUS + 3.0 { bad += 0.7 } }
+        }
+        // Nobody to fight means walking up to someone.
+        let near: f32 = 1000.0
+        for e in g.enemies { near = std.f32.min(near, length(e.x - g.x - dx / d * 14.0, e.y - g.y - dy / d * 14.0)) }
+        if near < 1000.0 { bad += std.f32.max(0.0, near - g.reach() * 0.75) * 0.04 }
+        if g.hp < g.stat(MAX_HEALTH) * 0.7 {
+            for h in g.pickups { if h.loot is .Heart { bad += length(h.x - g.x - dx / d * 14.0, h.y - g.y - dy / d * 14.0) * 0.006 } }
+        }
+        if bad < best { best = bad; keys = way }
+    }
+    keys
+}
+
+/// Damage numbers seen in one run: the biggest, and the sum and count of those from wave 25 on.
+@derive(Copy)
+priv struct Hits { most: f32 = 0.0, sum: f32 = 0.0, n: f32 = 0.0 }
+
+/// Plays one run and returns it as it ended.
+priv fn play(class: u64, p: Plan, seed: u32, mut hits: Hits) -> Game {
+    let g = Game.new(seed)
+    choose_class(mut g, class)
+    choose_ability(mut g, (seed % 3).to_u64())
+    let keys: u32 = 0
+    while !g.is_over() && g.wave < LAST_WAVE && g.time < g.wave.to_f32() * 90.0 {
+        if g.in_menu() {
+            if g.phase is .Sacrifice { menu_skip(mut g) } else { choose(mut g, p) }
+            continue
+        }
+        if g.ticks % REACTION == 0 {
+            keys = steer_bot(g)
+            // Uses its ability as soon as a crowd gets close.
+            let close: u32 = 0
+            for e in g.enemies { if length(e.x - g.x, e.y - g.y) < 45.0 { close += 1 } }
+            if close >= 4 { keys = keys | KEY_ABILITY }
+        }
+        g.tick(keys)
+        for pop in g.pops {
+            // Only those that are new this tick.
+            if pop.life < 0.6 - DT * 1.5 || !(pop.source is .Always) { continue }
+            hits.most = std.f32.max(hits.most, pop.amount)
+            if g.wave >= 25 { hits.sum += pop.amount; hits.n += 1.0 }
+        }
+        keys = keys & ~KEY_ABILITY
+    }
+    g
+}
+
+priv fn pad(s: str, n: u64) -> str {
+    let out: str = s.clone()
+    while out.len() < n { out.push(" ") }
+    out
+}
+
+priv fn report(c: u64, plans: Vec<Plan>) {
+    dbg("class    plan    waves reached (sorted)                       middle  damage by source, in %")
+    for p in plans {
+        let waves: Vec<u32> = []
+        let dealt: [f32; 15] = [0.0; 15]
+        let total: f32 = 0.0
+        let wasted: f32 = 0.0
+        let time: f32 = 0.0
+        let hits = Hits {}
+        for r in 0..RUNS {
+            let g: Game = play(c, p, 1000 + r * 77, mut hits)
+            waves.push(g.wave)
+            time += g.time / g.wave.to_f32() / RUNS.to_f32()
+            // Every run counts the same, however far it got.
+            let all: f32 = 1.0
+            for i in 0u64..15 { all += g.dealt[i] }
+            wasted += g.wasted / (all + g.wasted) / RUNS.to_f32()
+            for i in 0u64..15 { dealt[i] += g.dealt[i] / all; total += g.dealt[i] / all }
+        }
+        waves.sort()
+        let list: str = ""
+        for w in waves { list.push("$w ") }
+        let from: str = ""
+        for s in [Source.Always, Source.Burn, Source.Poison, Source.Lightning, Source.Dash, Source.Blast, Source.Bleed, Source.Field] {
+            let part: u32 = (dealt[s.ix()] / std.f32.max(total, 0.001) * 100.0 + 0.5).to_u32()
+            if part > 0 { from.push("${if s is .Always { "WEAPON" } else { s.name().to_owned() }} $part  ") }
+        }
+        dbg("${pad(CLASSES[c].name().to_owned(), 8)} ${p.label()}  ${pad(list, 44)} ${pad("${waves[waves.len() / 2]}", 6)}  WASTED ${(wasted * 100.0).to_u32()}  ${time.to_u32()}S A WAVE  LATE HIT ${(hits.sum / std.f32.max(1.0, hits.n)).to_u32()} MOST ${hits.most.to_u32()}  $from")
+    }
+}
+
+pub fn report_knight_1() { report(0, [.Any, .Weapon, .Powers]) }
+
+pub fn report_knight_2() { report(0, [.Tank, .Field]) }
+
+pub fn report_archer_1() { report(1, [.Any, .Weapon, .Powers]) }
+
+pub fn report_archer_2() { report(1, [.Tank, .Field]) }
+
+pub fn report_mage_1() { report(2, [.Any, .Weapon, .Powers]) }
+
+pub fn report_mage_2() { report(2, [.Tank, .Field]) }
+
+pub fn report_rogue_1() { report(3, [.Any, .Weapon, .Powers]) }
+
+pub fn report_rogue_2() { report(3, [.Tank, .Field]) }

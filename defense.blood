@@ -1,21 +1,20 @@
 /// Staying alive: armor, healing, thorns, and the two powers about defense, Shield and Heart Rush.
 namespace meadow
 
-/// Armor that halves damage. Twice as much leaves a third, three times a quarter: it always helps, but
-/// never blocks everything.
-pub const HALF_ARMOR: f32 = 100.0
+/// The share of every hit that armor can't stop, so nobody is ever untouchable.
+pub const LEAST_PAIN: f32 = 0.25
 /// Armor that doubles thorns.
-pub const SHARP_ARMOR: f32 = 50.0
+pub const SHARP_ARMOR: f32 = 10.0
 /// Seconds before thorns can prick the same enemy again.
 pub const THORN_GAP: f32 = 0.4
 /// Share of max health lost per second while above the maximum, once a heart rush is over.
 pub const EXTRA_FADE: f32 = 0.05
 
-/// Armor right now, heart rush included.
-pub fn Game.armor(g: Game) -> f32 { g.stat(ARMOR) + (if g.rush > 0.0 { g.stat(RUSH_ARMOR) } else { 0.0 }) }
+/// Armor right now, with what a heart rush and standing still add.
+pub fn Game.armor(g: Game) -> f32 { g.stat(ARMOR) + ROOT_ARMOR * g.root_stacks() + (if g.rush > 0.0 { g.stat(RUSH_ARMOR) } else { 0.0 }) }
 
-/// The share of damage that gets through `armor`.
-pub fn let_through(armor: f32) -> f32 { HALF_ARMOR / (HALF_ARMOR + armor) }
+/// What is left of a hit after armor: each point takes 1 off. The same for you and your enemies.
+pub fn past_armor(pain: f32, armor: f32) -> f32 { std.f32.max(pain * LEAST_PAIN, pain - armor) }
 
 /// The highest health a heart can bring you to.
 pub fn Game.most_health(g: Game) -> f32 {
@@ -37,7 +36,8 @@ pub fn eat_heart(mut g: Game) {
 
 /// Regeneration, the shield coming back, and extra health fading.
 pub fn mend(mut g: Game) {
-    let regen: f32 = g.stat(REGEN) * (if g.rush > 0.0 { 1.0 + g.stat(RUSH_REGEN) } else { 1.0 })
+    let rooted: f32 = if g.has(SP_ROOTS) { 0.4 * g.root_stacks() } else { 0.0 }
+    let regen: f32 = (g.stat(REGEN) + rooted) * (if g.rush > 0.0 { 1.0 + g.stat(RUSH_REGEN) } else { 1.0 })
     g.heal(regen * DT)
     g.rush = std.f32.max(0.0, g.rush - DT)
     let full: f32 = g.stat(MAX_HEALTH)
@@ -52,20 +52,21 @@ pub fn mend(mut g: Game) {
     }
 }
 
-/// The hero takes a hit, before armor and shield.
+/// The hero takes a hit: `pain` is what it did in the first wave, before armor and shield.
 pub fn hurt(mut g: Game, pain: f32) {
     let px: f32 = g.x
     let py: f32 = g.y
     g.safe = g.stat(SAFE_TIME)
     if g.owns(.Dagger) && roll(mut g) < g.stat(DODGE) {
         g.dodged = 0.6
+        if g.has(SP_SHADOW) { g.sure = SURE_STABS }
         g.say(DODGED)
     } else if g.shields > 0 {
         g.shields -= 1
         g.say(BLOCK)
         burst(mut g, px, py, 14, Source.Shield.color())
     } else {
-        g.hp = std.f32.max(0.0, g.hp - pain * let_through(g.armor()))
+        g.hp = std.f32.max(0.0, g.hp - past_armor(pain * fierceness(g.wave), g.armor()))
         g.shake = 0.2
         burst(mut g, px, py, 10, 0xe8384f)
         if g.hp > 0.0 { g.say(HURT) }
@@ -81,14 +82,21 @@ pub fn hurt(mut g: Game, pain: f32) {
             g.enemies[i] = e
         }
     }
-    if g.hp <= 0.0 {
-        enter(mut g, .Over)
-        g.say(FALL)
-        g.swing = 0.0
-        g.walking = false
-        g.shots = []
-        burst(mut g, px, py, 30, 0xe8384f)
-    }
+    if g.hp <= 0.0 { fall(mut g) }
+}
+
+/// The hero is out of health. With Rebirth, that isn't the end the first time.
+pub fn fall(mut g: Game) {
+    if g.has(SP_REBIRTH) && !g.reborn { rise(mut g); return }
+    let x: f32 = g.x
+    let y: f32 = g.y
+    enter(mut g, .Over)
+    g.say(FALL)
+    g.swing = 0.0
+    g.walking = false
+    g.shots = []
+    g.balls = []
+    burst(mut g, x, y, 30, 0xe8384f)
 }
 
 /// Damage of one prick. Armor makes thorns sharper.
@@ -102,7 +110,7 @@ pub fn prick(mut g: Game) {
         if e.thorn_in > 0.0 { g.enemies[i].thorn_in -= DT; continue }
         if !g.can_hit(e) || length(e.x - g.x, e.y - g.y) >= e.kind.radius() + body { continue }
         g.enemies[i].thorn_in = THORN_GAP
-        let (damage, crit) = roll_crit(mut g, g.thorns())
+        let (damage, crit) = roll_crit(mut g, g.thorns(), false)
         wound(mut g, i, damage, crit, .Always)
         g.say(HIT)
     }

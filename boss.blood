@@ -38,9 +38,6 @@ pub fn king_health(wave: u32) -> f32 { Kind.King.max_hp() * std.num.max(1, wave 
 /// Leaps in a row: one for the first boss, two for the next two, and so on, up to four.
 pub fn leaps_in_a_row(wave: u32) -> u32 { std.num.clamp(1 + wave / (BOSS_EVERY * 2), 1, 4) }
 
-/// Whether anything can hit `e` now. Nothing reaches the king in mid-air.
-pub fn Game.can_hit(g: Game, e: Enemy) -> bool { e.hp > 0.0 && !(e.kind is .King && g.boss.act is .Leap) }
-
 /// How high the king is, 0..1.
 pub fn Boss.height(b: Boss) -> f32 {
     if b.act is .Leap { std.f32.sin((1.0 - b.left / LEAP_TIME) * std.f32.PI) } else { 0.0 }
@@ -104,7 +101,7 @@ priv fn land(mut g: Game) {
     for side in [-1.0f32, 1.0f32] {
         if g.enemies.len() < MAX_ENEMIES {
             let t: f32 = roll(mut g)
-            g.enemies.push(Enemy { kind: .Slime, x: x + side * 26.0, y: y + 8.0, kx: side * 200.0, hp: Kind.Slime.max_hp(), t })
+            g.enemies.push(Enemy { kind: .Slime, x: x + side * 26.0, y: y + 8.0, kx: side * 200.0, hp: hp_in(.Slime, g.wave), t })
         }
     }
     g.boss.leaps -= 1

@@ -29,22 +29,24 @@ pub fn reroll_box(phase: Phase) -> Box { Box { x: if phase is .Sacrifice { 94 } 
 pub const SKIP_BOX: Box = Box { x: 196, y: 130, w: 94, h: 15 }
 
 /// Cards on the current screen.
-pub fn Game.card_count(g: Game) -> u64 { match g.phase { .Class => CLASSES.len(), .Start => ABILITIES.len(), .Gift => g.gifts().len(), _ => g.offers.len() } }
+pub fn Game.card_count(g: Game) -> u64 { match g.phase { .Class => CLASSES.len(), .Start => ABILITIES.len(), .Gift => g.gifts.len(), _ => g.offers.len() } }
 
 pub fn open_menu(mut g: Game) {
     if is_boss_wave(g.wave) {
-        // Every power is unique. With none left, the reward is one more upgrade.
-        if g.gifts().len() == 0 { g.extra_picks = 1; open_choices(mut g); return }
+        g.gifts = []
+        g.gift_rolls = GIFT_ROLLS
+        deal_gifts(mut g)
+        // Every special is unique. With none left, the reward is one more upgrade.
+        if g.gifts.len() == 0 { g.extra_picks = 1; open_choices(mut g); return }
         enter(mut g, .Gift)
         g.offers = []
-        g.cursor = 0
         g.say(EPIC)
         return
     }
     open_choices(mut g)
 }
 
-/// Takes effect `i` as the reward for a boss.
+/// Takes special `i` as the reward for a boss.
 pub fn take_gift(mut g: Game, i: u64) {
     grant(mut g, i)
     g.say(GIFT)
@@ -74,7 +76,7 @@ pub fn deal(mut g: Game) {
     let good: bool = g.phase is .Upgrade
     let want: u64 = if good { GOOD_CARDS } else { BAD_CARDS }
     let left: Vec<u64> = []
-    for i in 0..STAT_COUNT { if g.owns(STATS[i].source) { left.push(i) } }
+    for i in 0..STAT_COUNT { if g.in_play(i) { left.push(i) } }
     let cards: Vec<Offer> = []
     while left.len() > 0 && cards.len() < want {
         let at: u64 = (roll(mut g) * left.len().to_f32()).to_u64()
@@ -82,7 +84,7 @@ pub fn deal(mut g: Game) {
         left[at] = left[left.len() - 1]
         left.truncate(left.len() - 1)
         let tier: Tier = if good { Tier.pick(roll(mut g)) } else { .Common }
-        if offer(ix, g.stat(ix), tier, good) is .Some(o) { cards.push(o) }
+        if offer(ix, start_value(g.weapon, ix), g.stat(ix), tier, good) is .Some(o) { cards.push(o) }
     }
     g.offers = move cards
     g.cursor = 0
@@ -115,10 +117,24 @@ pub fn take_offer(mut g: Game, i: u64) {
 }
 
 pub fn reroll(mut g: Game) {
+    if g.phase is .Gift {
+        // A boss's reward has a re-roll of its own, which can't be saved.
+        if g.gift_rolls == 0 { g.say(DENIED); return }
+        g.gift_rolls -= 1
+        g.say(ROLL)
+        deal_gifts(mut g)
+        return
+    }
     if g.rerolls == 0 { g.say(DENIED); return }
     g.rerolls -= 1
     g.say(ROLL)
     deal(mut g)
+}
+
+/// Gives up nothing, and goes on to the upgrades.
+pub fn menu_skip(mut g: Game) {
+    g.say(MOVE)
+    open_upgrades(mut g, 1)
 }
 
 pub fn menu_input(mut g: Game, pressed: u32) {
@@ -137,17 +153,18 @@ pub fn menu_input(mut g: Game, pressed: u32) {
         enter(mut g, .Class)
         return
     }
+    let again: bool = pressed & KEY_REROLL != 0 || (click && reroll_box(g.phase).holds(x, y))
+    if g.phase is .Gift && again { reroll(mut g); return }
     if g.phase is .Class | .Start | .Gift {
-        // Everything is on the table, so there is nothing to re-roll.
+        // Otherwise everything is on the table, so there is nothing to re-roll.
         let i: u64 = if ok { g.cursor } else if click { card_under(n, x, y) ?? n } else { n }
         if i == n { return }
-        match g.phase { .Class => choose_class(mut g, i), .Start => choose_ability(mut g, i), _ => take_gift(mut g, g.gifts()[i]) }
+        match g.phase { .Class => choose_class(mut g, i), .Start => choose_ability(mut g, i), _ => take_gift(mut g, g.gifts[i]) }
         return
     }
-    if pressed & KEY_REROLL != 0 || (click && reroll_box(g.phase).holds(x, y)) { reroll(mut g); return }
+    if again { reroll(mut g); return }
     if g.phase is .Sacrifice && (pressed & KEY_SKIP != 0 || (click && SKIP_BOX.holds(x, y))) {
-        g.say(MOVE)
-        open_upgrades(mut g, 1)
+        menu_skip(mut g)
         return
     }
     if ok { take_offer(mut g, g.cursor); return }

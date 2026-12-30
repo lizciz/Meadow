@@ -42,8 +42,25 @@ pub const CAST: u64 = 32
 pub const BOOM: u64 = 33
 pub const STAB: u64 = 34
 pub const DODGED: u64 = 35
+pub const CHITTER: u64 = 36
+pub const SQUEAL: u64 = 37
+pub const BONK: u64 = 38
+pub const SPIT: u64 = 39
+pub const SQUELCH: u64 = 40
+pub const GRUNT: u64 = 41
+pub const HAMMER: u64 = 42
+pub const MOAN: u64 = 43
+pub const THROW: u64 = 44
+pub const BLADE: u64 = 45
+pub const PARRIED: u64 = 46
+pub const EXECUTE: u64 = 47
+pub const REBORN: u64 = 48
+pub const PUSH: u64 = 49
+pub const SHRIEK: u64 = 50
+pub const THWACK: u64 = 51
+pub const CLINK: u64 = 52
 /// At most 64, because they travel as the bits of one number.
-pub const SOUND_COUNT: u64 = 36
+pub const SOUND_COUNT: u64 = 53
 
 @derive(Copy)
 pub struct Sound {
@@ -56,7 +73,7 @@ pub struct Sound {
     pub varied: bool = false
 }
 
-pub const SOUNDS: [Sound; 36] = [
+pub const SOUNDS: [Sound; 53] = [
     Sound { ms: 170, peak: 0.13, gap: 5, varied: true }
     Sound { ms: 130, peak: 0.26, gap: 4, varied: true }
     Sound { ms: 340, peak: 0.24, gap: 6, varied: true }
@@ -93,6 +110,23 @@ pub const SOUNDS: [Sound; 36] = [
     Sound { ms: 420, peak: 0.36, gap: 5, varied: true }
     Sound { ms: 90, peak: 0.1, gap: 5, varied: true }
     Sound { ms: 220, peak: 0.24, varied: true }
+    Sound { ms: 380, peak: 0.16, gap: 12, varied: true }
+    Sound { ms: 420, peak: 0.3, gap: 10, varied: true }
+    Sound { ms: 260, peak: 0.4, gap: 4, varied: true }
+    Sound { ms: 260, peak: 0.22, gap: 6, varied: true }
+    Sound { ms: 280, peak: 0.24, gap: 10, varied: true }
+    Sound { ms: 520, peak: 0.36, gap: 10, varied: true }
+    Sound { ms: 520, peak: 0.55, gap: 4, varied: true }
+    Sound { ms: 800, peak: 0.26, gap: 12, varied: true }
+    Sound { ms: 150, peak: 0.12, gap: 5, varied: true }
+    Sound { ms: 380, peak: 0.26, gap: 5, varied: true }
+    Sound { ms: 380, peak: 0.36, gap: 4, varied: true }
+    Sound { ms: 320, peak: 0.34, gap: 6, varied: true }
+    Sound { ms: 1600, peak: 0.55 }
+    Sound { ms: 420, peak: 0.26, gap: 6, varied: true }
+    Sound { ms: 340, peak: 0.16, gap: 12, varied: true }
+    Sound { ms: 360, peak: 0.34, gap: 6, varied: true }
+    Sound { ms: 130, peak: 0.15, gap: 6, varied: true }
 ]
 
 /// Notes that a sound should play now, unless it played a moment ago.
@@ -331,6 +365,100 @@ priv fn perform(mut tr: audio.sfx.Track, ix: u64) {
             // Cloth and air, up and away.
             tr.sweep(0, 200.0, 900.0, 3600.0, 1.0, 0.0, 0.0, 1.0)
             tr.glide_tone(ms(20.0), 150.0, 420.0, 840.0, 0.0, 0.0, 0.25)
+        }
+        CHITTER => {
+            // Many little feet.
+            for i in 0u64..9 { tr.strike(ms(i.to_f64() * 34.0), .Wood, 1500.0 + (i * 37 % 11).to_f64() * 90.0, 28.0, 0.4, 0.0, 0.6) }
+        }
+        SQUEAL => {
+            // A snort, then hooves scraping.
+            tr.glide_tone(0, 170.0, 300.0, 620.0, 0.0, 0.0, 0.7)
+            tr.glide_tone(ms(140.0), 200.0, 540.0, 210.0, 0.0, 0.0, 0.6)
+            tr.brush(ms(60.0), 90.0, 1500.0, 0.0, 0.6)
+            tr.brush(ms(240.0), 110.0, 1100.0, 0.0, 0.7)
+        }
+        BONK => {
+            tr.strike(0, .Wood, 190.0, 160.0, 0.8, 0.0, 1.0)
+            tr.sub_lock(0, 190.0, 70.0, 150.0, 0.8)
+            tr.brush(0, 120.0, 900.0, 0.0, 0.4)
+        }
+        SPIT => {
+            tr.tap(0, 340.0, 0.3, 90.0, 0.4, 0.0, 0.8)
+            tr.glide_tone(ms(10.0), 170.0, 720.0, 260.0, 0.0, 0.0, 0.5)
+            tr.brush(0, 60.0, 2200.0, 0.0, 0.5)
+        }
+        SQUELCH => {
+            tr.glide_tone(0, 90.0, 180.0, 460.0, 0.0, 0.0, 0.6)
+            tr.glide_tone(ms(95.0), 110.0, 520.0, 160.0, 0.0, 0.0, 0.5)
+            tr.sweep(0, 220.0, 2600.0, 900.0, 0.9, 0.0, 0.0, 0.6)
+        }
+        GRUNT => {
+            // Low voices rising with the hammer.
+            tr.glide_tone(0, 460.0, 95.0, 165.0, 0.0, 0.0, 0.9)
+            tr.glide_tone(0, 460.0, 101.0, 176.0, 0.0, 0.0, 0.8)
+            tr.glide_tone(ms(30.0), 400.0, 290.0, 480.0, 0.0, 0.0, 0.3)
+            tr.sweep(ms(180.0), 300.0, 400.0, 1500.0, 1.0, 0.0, 0.0, 0.4)
+        }
+        HAMMER => {
+            tr.sub_lock(0, 200.0, 40.0, 420.0, 1.2)
+            tr.strike(0, .Metal, 420.0, 180.0, 0.6, 0.0, 0.25)
+            tr.tap(0, 300.0, 0.25, 180.0, 0.6, 0.0, 0.8)
+            tr.brush(0, 260.0, 700.0, 0.0, 1.0)
+        }
+        MOAN => {
+            // Two thin voices sliding against each other.
+            tr.glide_tone(0, 760.0, 392.0, 622.0, 0.0, 0.0, 0.5)
+            tr.glide_tone(0, 760.0, 415.0, 587.0, 0.0, 0.0, 0.4)
+            tr.sweep(0, 720.0, 700.0, 2400.0, 1.3, 0.0, 0.0, 0.4)
+        }
+        THROW => {
+            tr.sweep(0, 130.0, 1600.0, 3800.0, 0.9, 0.0, 0.0, 1.0)
+            tr.strike(0, .Metal, 2600.0, 50.0, 0.4, 0.0, 0.05)
+        }
+        BLADE => {
+            // A longer swing that keeps going, with steel in it.
+            tr.sweep(0, 360.0, 900.0, 3600.0, 1.0, 0.0, 0.0, 1.0)
+            tr.chime(0, 880.0, 300.0, 0.2, 0.0, 0.3)
+            tr.chime(ms(30.0), 1318.5, 280.0, 0.2, 0.0, 0.2)
+        }
+        PARRIED => {
+            tr.strike(0, .Metal, 1760.0, 260.0, 0.9, 0.0, 1.0)
+            tr.chime(0, 2637.0, 320.0, 0.2, 0.0, 0.5)
+            tr.tap(0, 700.0, 0.3, 80.0, 0.5, 0.0, 0.6)
+        }
+        EXECUTE => {
+            // One clean chop.
+            tr.sweep(0, 90.0, 4200.0, 900.0, 0.9, 0.0, 0.0, 0.9)
+            tr.strike(ms(40.0), .Wood, 160.0, 140.0, 0.8, 0.0, 0.9)
+            tr.sub_lock(ms(40.0), 180.0, 60.0, 180.0, 0.9)
+        }
+        REBORN => {
+            // From the lowest note to the highest.
+            tr.sweep(0, 700.0, 300.0, 5200.0, 1.2, 0.0, 0.0, 0.5)
+            tr.sub_lock(ms(420.0), 200.0, 38.0, 600.0, 1.0)
+            let notes: [f64; 5] = [D4, A4, D5, A5, D6]
+            for i in 0u64..5 { tr.chime(ms(120.0 + i.to_f64() * 80.0), notes[i], 1050.0, 0.4, 0.0, 0.6) }
+        }
+        PUSH => {
+            tr.sub_lock(0, 160.0, 60.0, 260.0, 0.8)
+            tr.sweep(0, 360.0, 500.0, 1900.0, 1.1, 0.0, 0.0, 0.8)
+            tr.glide_tone(0, 320.0, 220.0, 330.0, 0.0, 0.0, 0.3)
+        }
+        SHRIEK => {
+            tr.glide_tone(0, 300.0, 900.0, 1500.0, 0.0, 0.0, 0.5)
+            tr.glide_tone(ms(20.0), 280.0, 960.0, 1390.0, 0.0, 0.0, 0.4)
+            tr.sweep(0, 260.0, 1800.0, 4000.0, 1.0, 0.0, 0.0, 0.3)
+        }
+        THWACK => {
+            tr.tap(0, 260.0, 0.3, 120.0, 0.6, 0.0, 0.9)
+            tr.strike(0, .Wood, 300.0, 120.0, 0.7, 0.0, 0.7)
+            tr.sweep(ms(8.0), 300.0, 900.0, 4600.0, 0.9, 0.0, 0.0, 0.8)
+        }
+        CLINK => {
+            // A blade glancing off a shell.
+            tr.strike(0, .Metal, 2050.0, 95.0, 0.7, 0.0, 0.8)
+            tr.strike(ms(6.0), .Metal, 3120.0, 60.0, 0.5, 0.0, 0.4)
+            tr.tap(0, 520.0, 0.3, 40.0, 0.5, 0.0, 0.5)
         }
         _ => ()
     }

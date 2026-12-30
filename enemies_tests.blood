@@ -1,0 +1,192 @@
+namespace meadow
+
+/// A quiet fight against one enemy of `kind`, on open ground, with a hero who never attacks.
+priv fn facing_one(kind: Kind, x: f32) -> Game {
+    let g = begun(7)
+    g.coming = [Batch { kind: .Slime, n: 5 }]
+    g.spawn_in = 1000.0
+    g.stats[REGEN] = 0.0
+    g.stats[THORNS] = 0.0
+    g.cooldown = 100000.0
+    put_enemy(mut g, kind, x, 0.0)
+    g
+}
+
+/// Runs until enemy 0 winds up for its attack.
+priv fn until_warned(mut g: Game) {
+    let n: u32 = 0
+    while !(g.enemies[0].stage is .WindUp) { g.tick(0); n += 1; assert n < 600 }
+}
+
+test "each attack hurts whoever stands still, and can be walked out of once the warning starts" {
+    for kind in [Kind.Boar, Kind.Orc, Kind.Ghost, Kind.Spitter] {
+        for keys in [0u32, KEY_UP, KEY_DOWN] {
+            let g = facing_one(kind, if kind is .Spitter { 105.0 } else { 100.0 })
+            // Even the slowest class gets away.
+            g.stats[MOVE_SPEED] = 74.0
+            until_warned(mut g)
+            assert g.hp == 100.0
+            run(mut g, keys, if kind is .Spitter { 160 } else { 85 })
+            assert (g.hp < 100.0) == (keys == 0)
+        }
+    }
+}
+
+test "a stun or a fright breaks off an attack" {
+    for kind in [Kind.Boar, Kind.Orc, Kind.Ghost, Kind.Spitter] {
+        for scare in [false, true] {
+            let g = facing_one(kind, 100.0)
+            until_warned(mut g)
+            if scare { g.enemies[0].fear = 1.0 } else { g.enemies[0].stun = 1.0 }
+            run(mut g, 0, 55)
+            assert g.enemies[0].stage is .Roam && g.hp == 100.0 && g.balls.len() == 0
+        }
+    }
+}
+
+test "slow time slows an attack" {
+    let g = facing_one(.Orc, 50.0)
+    until_warned(mut g)
+    g.stats[SLOW_PACE] = 0.5
+    g.slow = 10.0
+    run(mut g, 0, 60)
+    assert g.enemies[0].stage is .WindUp && g.hp == 100.0
+    run(mut g, 0, 60)
+    assert g.hp < 100.0
+}
+
+/// A solid thing with nothing else solid in the four cells around it.
+priv fn find_tree(seed: u32) -> Prop {
+    for y in 2i32..60 { for x in 2i32..60 {
+        if prop_at(x, y, seed) is .Some(p) { if p.r > 0.0 { return p } }
+    } }
+    assert false
+    Prop { kind: .Tree, x: 0.0, y: 0.0, r: 0.0 }
+}
+
+test "a tree stops a charging boar and leaves it dazed" {
+    let g = facing_one(.Boar, 0.0)
+    let p: Prop = find_tree(g.seed)
+    g.enemies[0].x = p.x - 40.0
+    g.enemies[0].y = p.y
+    g.enemies[0].to_x = 1.0
+    g.enemies[0].stage = .Strike
+    g.enemies[0].left = 0.7
+    g.x = p.x + 60.0
+    g.y = p.y
+    run(mut g, 0, 20)
+    assert g.enemies[0].stage is .Recover && g.enemies[0].x < p.x && g.enemies[0].left > 1.0
+}
+
+test "a ball goes through dodge, shield and armor like any hit" {
+    let g = facing_one(.Slime, 180.0)
+    let ball = Ball { x: 20.0, y: 0.0, vx: 0.0 - BALL_SPEED, vy: 0.0, life: 5.0 }
+    g.shields = 1
+    g.balls = [ball]
+    run(mut g, 0, 30)
+    assert g.hp == 100.0 && g.shields == 0 && g.balls.len() == 0
+    g.safe = 0.0
+    g.stats[ARMOR] = 7.5
+    g.balls = [ball]
+    run(mut g, 0, 30)
+    assert g.hp == 92.5
+}
+
+test "a ball sent back flies away and hurts an enemy instead" {
+    let g = facing_one(.Orc, 90.0)
+    g.balls = [Ball { x: 14.0, y: 0.0, vx: 0.0 - BALL_SPEED, vy: 0.0, life: 5.0 }]
+    send_back(mut g, 0)
+    run(mut g, 0, 40)
+    assert g.balls.len() == 0 && g.enemies[0].hp == 220.0 - BALL_BACK + ENEMIES[8].armor && g.hp == 100.0
+}
+
+test "a snail leaves puddles that armor doesn't help against, without making you safe or using up a shield" {
+    let g = facing_one(.Snail, 150.0)
+    run(mut g, 0, 200)
+    assert g.puddles.len() == 3
+    g.enemies = []
+    g.puddles = [Puddle { x: 0.0, y: 0.0, life: PUDDLE_TIME }]
+    g.shields = 1
+    g.stats[ARMOR] = 30.0
+    run(mut g, 0, 5)
+    assert g.hp == 96.0 && g.safe == 0.0 && g.shields == 1
+    run(mut g, 0, 30)
+    assert g.hp == 92.0
+    run(mut g, 0, 240)
+    assert g.hp > 60.0
+    let after: f32 = g.hp
+    run(mut g, 0, 60)
+    assert g.hp == after
+}
+
+test "a puddle can end the run" {
+    let g = facing_one(.Slime, 180.0)
+    g.hp = 2.0
+    g.puddles = [Puddle { x: 0.0, y: 0.0, life: PUDDLE_TIME }]
+    g.tick(0)
+    assert g.is_over()
+}
+
+test "a ghost can't be aimed at while hidden, but an explosion hits it" {
+    let g = as_class(1, 90.0)
+    g.enemies = []
+    put_enemy(mut g, .Ghost, 90.0, 0.0)
+    g.enemies[0].wait = 5.0
+    g.tick(0)
+    assert g.swing == 0.0 && g.enemies[0].hidden() && !g.can_target(g.enemies[0])
+    let m = as_class(2, 90.0)
+    m.enemies = []
+    put_enemy(mut m, .Ghost, 90.0, 0.0)
+    m.shots.push(Shot { kind: .Echo, x: 90.0, y: 0.0, left: 0.01 })
+    run_shots(mut m)
+    assert m.enemies[0].hp == 20.0
+    // Once it fades in it is fair game.
+    g.enemies[0].stage = .WindUp
+    assert g.can_target(g.enemies[0])
+}
+
+test "a wave spends its budget, and only on kinds that come by then" (seed: u64) {
+    let g = begun(seed.to_u32() + 1)
+    for w in 1u32..40 {
+        g.wave = w
+        plan_wave(mut g)
+        let spent: u32 = 0
+        for b in g.coming {
+            assert b.n > 0 && b.kind.breed().from <= w && !(b.kind is .King)
+            spent += b.n * b.kind.breed().cost
+        }
+        assert spent <= wave_budget(w) && spent + 2 > wave_budget(w)
+    }
+}
+
+test "a new kind's first wave is mostly that kind and slimes" (seed: u64) {
+    let g = begun(seed.to_u32() + 1)
+    for k in KINDS {
+        let from: u32 = k.breed().from
+        if from < 2 { continue }
+        g.wave = from
+        plan_wave(mut g)
+        let new: u32 = 0
+        for b in g.coming {
+            assert b.kind == k || b.kind is .Slime
+            if b.kind == k { new += b.n * k.breed().cost }
+        }
+        assert new * 2 > wave_budget(from) - 14
+    }
+}
+
+test "mites come together, and never more than a handful of spitters live at once" {
+    let g = facing_one(.Slime, 180.0)
+    g.enemies = []
+    g.safe = 1000.0
+    g.coming = [Batch { kind: .Mite, n: 8 }]
+    g.spawn_in = 0.0
+    g.tick(0)
+    assert g.enemies.len() == 8
+    for e in g.enemies { assert length(e.x - g.enemies[0].x, e.y - g.enemies[0].y) < 45.0 }
+    g.enemies = []
+    g.coming = []
+    for _ in 0..20 { g.coming.push(Batch { kind: .Spitter, n: 1 }) }
+    for _ in 0..60 { g.spawn_in = 0.0; g.tick(0) }
+    assert g.enemies.len() == MAX_SPITTERS.to_u64() && g.to_come() == 12
+}

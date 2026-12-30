@@ -13,6 +13,8 @@ pub const SWING_TIME: f32 = 0.2
 pub const STAB_TIME: f32 = 0.13
 /// Most attacks in one tick, so absurd attack speeds stay playable.
 pub const MAX_SWINGS: u32 = 8
+/// Most other enemies that make a swing hit harder.
+pub const MOST_CLEAVE: u64 = 10
 pub const MAX_SHOTS: u64 = 150
 pub const BOOM_TIME: f32 = 0.3
 /// Seconds between an explosion and its echo.
@@ -22,15 +24,18 @@ priv const SPLIT_REACH: f32 = 90.0
 /// How far to the side an arrow looks for enemies to curve towards.
 priv const HOMING_REACH: f32 = 80.0
 pub const ORB_RADIUS: f32 = 5.0
+/// Half the width of a blade wave.
+pub const WAVE_HALF: f32 = 24.0
+priv const KNIFE_SPEED: f32 = 330.0
 
 /// What stat `ix` starts at for a class. The table in `stats.blood` holds the knight's numbers.
 pub fn start_value(class: Source, ix: u64) -> f32 {
     let same: f32 = STATS[ix].base
     match class {
-        .Bow => match ix { DAMAGE => 10.5, ATTACK_SPEED => 1.7, RANGE => 120.0, KNOCKBACK => 110.0, MAX_HEALTH => 85.0, _ => same }
-        .Staff => match ix { DAMAGE => 19.0, ATTACK_SPEED => 0.9, RANGE => 105.0, KNOCKBACK => 150.0, MAX_HEALTH => 85.0, MOVE_SPEED => 74.0, _ => same }
+        .Bow => match ix { DAMAGE => 10.0, ATTACK_SPEED => 1.75, RANGE => 120.0, KNOCKBACK => 110.0, MAX_HEALTH => 85.0, ARMOR => 1.0, _ => same }
+        .Staff => match ix { DAMAGE => 20.0, ATTACK_SPEED => 0.9, RANGE => 105.0, KNOCKBACK => 150.0, MAX_HEALTH => 85.0, MOVE_SPEED => 74.0, ARMOR => 0.0, _ => same }
         .Dagger => match ix {
-            DAMAGE => 5.0, ATTACK_SPEED => 5.0, RANGE => 32.0, KNOCKBACK => 60.0, MAX_HEALTH => 90.0
+            DAMAGE => 5.0, ATTACK_SPEED => 5.0, RANGE => 32.0, KNOCKBACK => 60.0, MAX_HEALTH => 90.0, ARMOR => 2.0
             MOVE_SPEED => 90.0, TURN_SPEED => 600.0, CRIT_CHANCE => 0.15, _ => same
         }
         _ => same
@@ -48,7 +53,9 @@ pub fn choose_class(mut g: Game, i: u64) {
 }
 
 @derive(Copy, Eq, Show)
-pub enum ShotKind { Arrow, Orb
+pub enum ShotKind { Arrow, Orb, Knife
+    /// The blade wave of a knight.
+    Wave
     /// An explosion that is still to come.
     Echo
 }
@@ -64,9 +71,21 @@ pub struct Shot {
     pub left: f32
     /// Share of your damage it does.
     pub power: f32 = 1.0
+    /// Size of its explosion, compared to other orbs.
+    pub size: f32 = 1.0
+    /// How many explosions it came out of, seconds until it can touch anyone, and seconds left of hanging still.
+    pub round: u32 = 0
+    pub arm: f32 = 0.0
+    pub hang: f32 = 0.0
     /// Enemies an arrow can still fly through, and whether it can split.
     pub pierce: u32 = 0
     pub splits: bool = false
+    /// Whether it keeps its power through everyone, is certain to crit, and has hit nobody yet.
+    pub heavy: bool = false
+    pub sure: bool = false
+    pub fresh: bool = true
+    /// Number of a blade wave, so it hits everyone once.
+    pub wave: u32 = 0
     /// The last few enemies an arrow hit, by `Enemy.id`.
     pub seen: [u16; 4] = [0; 4]
 }
@@ -75,7 +94,7 @@ pub struct Shot {
 @derive(Copy)
 pub struct Boom { pub x: f32, pub y: f32, pub r: f32, pub life: f32 }
 
-/// The nearest enemy, measured to its edge: its position in the list, distance and direction.
+/// What to attack: distance to its edge and direction. A knight who can parry also goes for balls.
 @derive(Copy)
 priv struct Target { ix: u64, gap: f32, dx: f32, dy: f32 }
 
@@ -84,13 +103,23 @@ priv fn nearest(g: Game) -> Option<Target> {
     let gap: f32 = 1000000.0
     for i in 0..g.enemies.len() {
         let e: Enemy = g.enemies[i]
-        if !g.can_hit(e) { continue }
+        if !g.can_target(e) { continue }
         let dx: f32 = e.x - g.x
         let dy: f32 = e.y - g.y
         let d: f32 = std.f32.max(length(dx, dy), 0.01)
         if d - e.kind.radius() < gap {
             gap = d - e.kind.radius()
             best = .Some(Target { ix: i, gap, dx: dx / d, dy: dy / d })
+        }
+    }
+    if !g.has(SP_PARRY) || !(g.weapon is .Sword) { return best }
+    for b in g.balls {
+        let dx: f32 = b.x - g.x
+        let dy: f32 = b.y - g.y
+        let d: f32 = std.f32.max(length(dx, dy), 0.01)
+        if !b.back && d - BALL_RADIUS < gap && d < g.stat(RANGE) + 25.0 {
+            gap = d - BALL_RADIUS
+            best = .Some(Target { ix: 0, gap, dx: dx / d, dy: dy / d })
         }
     }
     best
@@ -116,13 +145,20 @@ priv fn turn_to(mut g: Game, dx: f32, dy: f32) {
 /// Half the swing, in radians, at most a full circle.
 pub fn Game.half_arc(g: Game) -> f32 { std.f32.min(360.0, g.stat(ARC)) * std.f32.PI / 360.0 }
 
+/// How far you can attack.
+pub fn Game.reach(g: Game) -> f32 { if g.throws() { g.stat(RANGE) * 3.0 } else { g.stat(RANGE) } }
+
+/// Whether your stabs are thrown.
+pub fn Game.throws(g: Game) -> bool { g.weapon is .Dagger && g.has(SP_KNIFE) }
+
 /// Turns towards the nearest enemy, and attacks once it is close enough and in front.
 pub fn attack(mut g: Game) {
     g.swing = std.f32.max(0.0, g.swing - DT)
     g.cooldown -= DT
     g.combo_t -= DT
     if g.combo_t <= 0.0 { g.combo = 0 }
-    let range: f32 = g.stat(RANGE)
+    let range: f32 = g.reach()
+    g.idle += DT
     match nearest(g) {
         .Some(t) if t.gap < range + 60.0 => {
             turn_to(mut g, t.dx, t.dy)
@@ -138,14 +174,16 @@ pub fn attack(mut g: Game) {
     while g.cooldown <= 0.0 && swings < MAX_SWINGS {
         if !g.ready(range) { break }
         g.sweep = 0.0 - g.sweep
+        g.swings = g.swings % 1000000 + 1
         g.swing = if g.weapon is .Dagger { STAB_TIME } else { SWING_TIME }
         match g.weapon {
             .Bow => shoot(mut g, range)
             .Staff => cast(mut g, range)
-            .Dagger => stab(mut g, range)
+            .Dagger => if g.throws() { throw_knife(mut g, range) } else { stab(mut g, range) }
             _ => strike(mut g, range)
         }
         swings += 1
+        g.idle = 0.0
         g.cooldown += 1.0 / g.attack_speed()
     }
     // Waiting for a target must not save up swings.
@@ -159,6 +197,7 @@ priv fn Game.ready(g: Game, range: f32) -> bool {
     let off: f32 = std.f32.abs(turn_between(g.aim, std.f32.atan2(t.dy, t.dx)))
     match g.weapon {
         .Bow | .Staff => t.gap < range * 0.95 && off < 0.12
+        .Dagger if g.throws() => t.gap < range * 0.95 && off < 0.12
         .Dagger => t.gap < range * 0.9 && g.in_line(g.enemies[t.ix], range)
         _ => t.gap < range * 0.85 && off < g.half_arc() * 0.85
     }
@@ -169,42 +208,52 @@ pub fn facing(dx: f32, dy: f32) -> Face {
     else if dy < 0.0 { .Up } else { .Down }
 }
 
-/// `damage` after rolling for crits. Crit chance past 100% means certain crits that can crit again.
-pub fn roll_crit(mut g: Game, base: f32) -> (f32, bool) {
+/// `damage` after rolling for crits. Crit chance past 100% means certain crits that can crit again, each
+/// adding as much as the first. A `sure` hit crits at least once.
+pub fn roll_crit(mut g: Game, base: f32, sure: bool) -> (f32, bool) {
     let damage: f32 = base
-    let chance: f32 = g.stat(CRIT_CHANCE)
+    let chance: f32 = g.stat(CRIT_CHANCE) + g.patience
+    if sure { chance = std.f32.max(1.0, chance) }
     let crit: bool = false
     while chance > 0.0 {
         if roll(mut g) < chance {
-            damage = std.f32.min(damage * g.stat(CRIT_DAMAGE), MOST_DAMAGE)
+            damage += base * (g.stat(CRIT_DAMAGE) - 1.0)
             crit = true
         }
         chance -= 1.0
     }
+    if g.has(SP_PATIENCE) { g.patience = if crit { 0.0 } else { g.patience + PATIENCE_STEP } }
     (damage, crit)
 }
 
 /// One attack landing on enemy `i`: damage for each of `hits`, a push towards (`dx`, `dy`), and whatever
 /// your powers add.
-priv fn land_hit(mut g: Game, i: u64, base: f32, hits: u32, dx: f32, dy: f32) {
+priv fn land_hit(mut g: Game, i: u64, base: f32, hits: u32, dx: f32, dy: f32, sure: bool) {
     let e: Enemy = g.enemies[i]
     let total: f32 = 0.0
+    let aimed: f32 = 0.0
     let any_crit: bool = false
     for _ in 0..hits {
-        let (damage, crit) = roll_crit(mut g, base)
-        total += damage
+        // Armor works against every hit by itself.
+        let (damage, crit) = roll_crit(mut g, base, sure)
+        aimed += damage
+        total += past_armor(damage, g.armor_of(e))
         if crit { any_crit = true }
     }
     let push: f32 = g.stat(KNOCKBACK) * e.kind.give()
     g.enemies[i].kx = dx * push
     g.enemies[i].ky = dy * push
     if any_crit { g.say(CRIT) }
-    wound(mut g, i, total, any_crit, .Always)
+    if any_crit && g.has(SP_FOCUS) {
+        g.focus = std.num.min(MOST_FOCUS, g.focus + 1)
+        g.focus_t = FOCUS_TIME
+    }
+    lose_health(mut g, i, total, aimed, any_crit, .Always)
     if g.enemies[i].hp > 0.0 {
         g.say(HIT)
         burst(mut g, e.x, e.y, 3, 0xffffff)
     }
-    for _ in 0..hits { afflict(mut g, i) }
+    for _ in 0..hits { afflict(mut g, i, 1.0) }
 }
 
 /// The knight's swing: everything inside the arc is hit at once.
@@ -213,6 +262,12 @@ priv fn strike(mut g: Game, range: f32) {
     // Every full turn of the arc is one more hit.
     let turns: u32 = (g.stat(ARC) / 360.0).to_u32()
     let half: f32 = g.half_arc()
+    if g.has(SP_WAVE) && g.swings % 4 == 0 && g.shots.len() < MAX_SHOTS {
+        g.waves += 1
+        g.say(BLADE)
+        g.shots.push(Shot { kind: .Wave, x: g.x, y: g.y, vx: g.aim_x * 230.0, vy: g.aim_y * 230.0, left: g.stat(RANGE) + 140.0, wave: g.waves })
+    }
+    if g.has(SP_PARRY) { parry(mut g, range, half) }
     let struck: Vec<u64> = []
     for i in 0..g.enemies.len() {
         let e: Enemy = g.enemies[i]
@@ -222,13 +277,49 @@ priv fn strike(mut g: Game, range: f32) {
         if g.can_hit(e) && length(dx, dy) - e.kind.radius() <= range && off <= half { struck.push(i) }
     }
     if struck.len() == 0 { return }
-    let base: f32 = g.stat(DAMAGE) * (1.0 + g.stat(CLEAVE) * (struck.len() - 1).to_f32())
+    let base: f32 = g.damage() * (1.0 + g.stat(CLEAVE) * std.num.min(MOST_CLEAVE, struck.len() - 1).to_f32())
     for i in struck {
         let dx: f32 = g.enemies[i].x - g.x
         let dy: f32 = g.enemies[i].y - g.y
         let d: f32 = std.f32.max(length(dx, dy), 0.01)
-        land_hit(mut g, i, base, 1 + turns, dx / d, dy / d)
+        land_hit(mut g, i, base, 1 + turns, dx / d, dy / d, false)
     }
+}
+
+/// Sends back every ball the swing meets.
+priv fn parry(mut g: Game, range: f32, half: f32) {
+    for i in 0..g.balls.len() {
+        let b: Ball = g.balls[i]
+        let dx: f32 = b.x - g.x
+        let dy: f32 = b.y - g.y
+        let off: f32 = std.f32.abs(turn_between(g.aim, std.f32.atan2(dy, dx)))
+        if b.back || length(dx, dy) - BALL_RADIUS > range || off > half { continue }
+        send_back(mut g, i)
+        g.safe = std.f32.max(g.safe, 0.3)
+        g.say(PARRIED)
+        burst(mut g, b.x, b.y, 6, 0xffffff)
+    }
+}
+
+/// Moves a blade wave one tick. It goes through everyone, once. Returns whether it is spent.
+priv fn fly_wave(mut g: Game, mut s: Shot) -> bool {
+    let speed: f32 = std.f32.max(1.0, length(s.vx, s.vy))
+    let ux: f32 = s.vx / speed
+    let uy: f32 = s.vy / speed
+    s.x += s.vx * DT
+    s.y += s.vy * DT
+    for i in 0..g.enemies.len() {
+        let e: Enemy = g.enemies[i]
+        let dx: f32 = e.x - s.x
+        let dy: f32 = e.y - s.y
+        let r: f32 = e.kind.radius()
+        let near: bool = std.f32.abs(dx * ux + dy * uy) < r + 6.0 && std.f32.abs(dx * uy - dy * ux) < r + WAVE_HALF
+        if !near || e.waved >= s.wave || !g.can_hit(e) { continue }
+        g.enemies[i].waved = s.wave
+        land_hit(mut g, i, g.damage(), 1, ux, uy, false)
+    }
+    s.left -= speed * DT
+    s.left <= 0.0
 }
 
 /// Whether `e` touches the strip in front of the rogue.
@@ -241,22 +332,47 @@ priv fn Game.in_line(g: Game, e: Enemy, range: f32) -> bool {
     along > 0.0 - r * 0.5 && along - r <= range && across <= r + g.stat(STAB_WIDTH) / 2.0
 }
 
+/// Damage of a stab to `e`: more with every stab in the combo, and more if it isn't hurt yet.
+priv fn Game.stab_damage(g: Game, e: Enemy) -> f32 {
+    let base: f32 = g.damage() * (1.0 + g.stat(COMBO_POWER) * g.combo.to_f32())
+    if e.hp >= g.full_hp(e) * 0.999 { base * (1.0 + g.stat(FIRST_STRIKE)) } else { base }
+}
+
+priv fn add_combo(mut g: Game) {
+    g.combo = std.num.min(whole(g.stat(COMBO_MAX)), g.combo + 1)
+    g.combo_t = g.stat(COMBO_TIME)
+}
+
+/// Uses up one of the certain crits a dodge gave.
+priv fn take_sure(mut g: Game) -> bool {
+    if g.sure == 0 { return false }
+    g.sure -= 1
+    true
+}
+
 /// The rogue's stab: everyone in a line straight ahead. A stab that hits adds one to the combo.
 priv fn stab(mut g: Game, range: f32) {
     g.say(STAB)
-    let base: f32 = g.stat(DAMAGE) * (1.0 + g.stat(COMBO_POWER) * g.combo.to_f32())
+    let sure: bool = take_sure(mut g)
     let any: bool = false
     for i in 0..g.enemies.len() {
         let e: Enemy = g.enemies[i]
         if !g.can_hit(e) || !g.in_line(e, range) { continue }
         any = true
-        let unhurt: bool = e.hp >= (if e.kind is .King { king_health(g.wave) } else { e.kind.max_hp() }) * 0.999
-        let damage: f32 = if unhurt { base * (1.0 + g.stat(FIRST_STRIKE)) } else { base }
-        land_hit(mut g, i, damage, 1, g.aim_x, g.aim_y)
+        land_hit(mut g, i, g.stab_damage(e), 1, g.aim_x, g.aim_y, sure)
     }
-    if !any { return }
-    g.combo = std.num.min(whole(g.stat(COMBO_MAX)), g.combo + 1)
-    g.combo_t = g.stat(COMBO_TIME)
+    if any { add_combo(mut g) }
+}
+
+/// The same as a thrown knife. Its width turns into enemies pierced.
+priv fn throw_knife(mut g: Game, range: f32) {
+    g.say(THROW)
+    if g.shots.len() >= MAX_SHOTS { return }
+    let sure: bool = take_sure(mut g)
+    g.shots.push(Shot {
+        kind: .Knife, x: g.x + g.aim_x * 6.0, y: g.y + g.aim_y * 6.0, vx: g.aim_x * KNIFE_SPEED, vy: g.aim_y * KNIFE_SPEED
+        left: range * 1.15, power: 0.7, pierce: whole(g.stat(STAB_WIDTH) / 10.0), sure
+    })
 }
 
 /// Sends out `n` copies of `shot`: the first straight ahead, the others fanned out on both sides.
@@ -277,9 +393,16 @@ priv fn shoot(mut g: Game, range: f32) {
     g.say(SHOOT)
     let arrow = Shot {
         kind: .Arrow, x: g.x + g.aim_x * 6.0, y: g.y + g.aim_y * 6.0, left: range * 1.25
-        pierce: whole(g.stat(PIERCE)), splits: whole(g.stat(SPLIT)) > 0
+        pierce: whole(g.stat(PIERCE)), splits: g.has(SP_SPLIT)
     }
+    let first: u64 = g.shots.len()
     fan(mut g, arrow, whole(g.stat(ARROWS)), g.stat(ARROW_SPEED), 0.15)
+    if g.has(SP_HEAVY) && (g.idle >= 1.0 || g.swings % 5 == 0) && first < g.shots.len() {
+        g.shots[first].power = HEAVY_POWER
+        g.shots[first].pierce = 1000
+        g.shots[first].heavy = true
+        g.say(THWACK)
+    }
 }
 
 priv fn cast(mut g: Game, range: f32) {
@@ -294,7 +417,8 @@ pub fn run_shots(mut g: Game) {
     while i < g.shots.len() {
         let s: Shot = g.shots[i]
         let gone: bool = match s.kind {
-            .Arrow => fly_arrow(mut g, mut s)
+            .Arrow | .Knife => fly_arrow(mut g, mut s)
+            .Wave => fly_wave(mut g, mut s)
             .Orb => fly_orb(mut g, mut s)
             .Echo => {
                 s.left -= DT
@@ -325,7 +449,7 @@ priv fn curve(g: Game, mut s: Shot) {
     let heading: f32 = std.f32.atan2(s.vy, s.vx)
     let off: f32 = 0.0
     for e in g.enemies {
-        if !g.can_hit(e) || knows(s, e.id) { continue }
+        if !g.can_target(e) || knows(s, e.id) { continue }
         let dx: f32 = e.x - s.x
         let dy: f32 = e.y - s.y
         let d: f32 = length(dx, dy)
@@ -342,9 +466,10 @@ priv fn curve(g: Game, mut s: Shot) {
     s.vy = std.f32.sin(a) * speed
 }
 
-/// Moves an arrow one tick, hitting what it meets. Returns whether it is spent.
+/// Moves an arrow or knife one tick, hitting what it meets. Returns whether it is spent.
 priv fn fly_arrow(mut g: Game, mut s: Shot) -> bool {
-    curve(g, mut s)
+    let knife: bool = s.kind is .Knife
+    if !knife { curve(g, mut s) }
     let speed: f32 = std.f32.max(1.0, length(s.vx, s.vy))
     // Small steps, so a fast arrow can't jump over anyone.
     let steps: u32 = std.f32.ceil(speed * DT / 6.0).to_u32()
@@ -362,11 +487,14 @@ priv fn fly_arrow(mut g: Game, mut s: Shot) -> bool {
             }
             if knows(s, e.id) { continue }
             s.seen = [e.id, s.seen[0], s.seen[1], s.seen[2]]
-            land_hit(mut g, j, g.stat(DAMAGE) * s.power, 1, s.vx / speed, s.vy / speed)
+            let base: f32 = if knife { g.stab_damage(e) } else { g.damage() }
+            land_hit(mut g, j, base * s.power, 1, s.vx / speed, s.vy / speed, s.sure)
+            if knife && s.fresh { add_combo(mut g) }
+            s.fresh = false
             if s.splits { s.splits = false; split(mut g, s) }
             if s.pierce == 0 { return true }
             s.pierce -= 1
-            s.power = std.f32.min(MOST_DAMAGE, s.power * g.stat(PIERCE_POWER))
+            if !knife && !s.heavy { s.power = std.f32.min(MOST_DAMAGE, s.power * g.stat(PIERCE_POWER)) }
         }
     }
     s.left -= speed * DT
@@ -384,6 +512,7 @@ priv fn split(mut g: Game, from: Shot) {
         s.vy = from.vx * std.f32.sin(turn) + from.vy * std.f32.cos(turn)
         s.power = from.power * g.stat(SPLIT_POWER)
         s.left = SPLIT_REACH
+        s.heavy = false
         s.pierce = whole(g.stat(PIERCE))
         g.shots.push(s)
         side = 0.0 - side
@@ -396,29 +525,46 @@ priv fn fly_orb(mut g: Game, mut s: Shot) -> bool {
     let speed: f32 = length(s.vx, s.vy)
     let steps: u32 = std.num.max(1, std.f32.ceil(speed * DT / 6.0).to_u32())
     let part: f32 = DT / steps.to_f32()
-    let reach: f32 = 20.0 + g.stat(BURST_SIZE)
+    let hanging: bool = s.hang > 0.0
+    let reach: f32 = (20.0 + g.stat(BURST_SIZE)) * (if hanging { 1.7 } else { 1.0 })
+    // Singularity: while it hangs still it pulls far harder.
+    let pull: f32 = if hanging { g.stat(ORB_PULL) * 3.0 + 60.0 } else { g.stat(ORB_PULL) }
     for i in 0..g.enemies.len() {
         let e: Enemy = g.enemies[i]
         let dx: f32 = s.x - e.x
         let dy: f32 = s.y - e.y
         let d: f32 = length(dx, dy)
-        if !g.can_hit(e) || d > reach || d < 1.0 { continue }
-        let step: f32 = std.f32.min(d, g.stat(ORB_PULL) * e.kind.give() * DT)
+        if s.round > 0 || !g.can_hit(e) || d > reach || d < 1.0 { continue }
+        let step: f32 = std.f32.min(d, pull * e.kind.give() * DT)
         g.enemies[i].x += dx / d * step
         g.enemies[i].y += dy / d * step
     }
-    let touched: bool = false
+    if hanging {
+        s.hang -= DT
+        if s.hang > 0.0 { return false }
+    }
+    s.arm -= DT
+    let touched: bool = hanging
     for _ in 0..steps {
         if touched { break }
         s.x += s.vx * part
         s.y += s.vy * part
         for e in g.enemies {
-            if g.can_hit(e) && length(e.x - s.x, e.y - s.y) < e.kind.radius() + ORB_RADIUS { touched = true }
+            if s.arm <= 0.0 && g.can_hit(e) && length(e.x - s.x, e.y - s.y) < e.kind.radius() + ORB_RADIUS { touched = true }
         }
     }
     s.left -= speed * DT
     if !touched && s.left > 0.0 { return false }
+    if g.has(SP_SINGULARITY) && !hanging && s.round == 0 {
+        s.hang = HANG_TIME
+        s.vx = 0.0
+        s.vy = 0.0
+        return false
+    }
     explode(mut g, s)
+    if g.has(SP_CLUSTER) && s.round < whole(g.stat(CLUSTER_ROUNDS)) { scatter(mut g, s) }
+    // The small ones have no echo.
+    if s.round > 0 { return true }
     // Past 100%, one echo is certain and another may follow.
     let chance: f32 = g.stat(ECHO_CHANCE)
     let wait: f32 = ECHO_GAP
@@ -432,9 +578,23 @@ priv fn fly_orb(mut g: Game, mut s: Shot) -> bool {
     true
 }
 
+/// Cluster: small orbs fly out of an explosion in all directions.
+priv fn scatter(mut g: Game, from: Shot) {
+    let n: u32 = whole(g.stat(CLUSTER_ORBS))
+    let turn: f32 = roll(mut g) * std.f32.TAU
+    for k in 0..n {
+        if g.shots.len() >= MAX_SHOTS { return }
+        let a: f32 = turn + std.f32.TAU * k.to_f32() / n.to_f32()
+        g.shots.push(Shot {
+            kind: .Orb, x: from.x, y: from.y, vx: std.f32.cos(a) * 130.0, vy: std.f32.sin(a) * 130.0, left: 48.0
+            power: from.power * 0.4, size: from.size * 0.65, round: from.round + 1, arm: 0.15
+        })
+    }
+}
+
 /// Hits everyone around: full damage in the middle, `EDGE_POWER` of it at the rim.
-priv fn explode(mut g: Game, s: Shot) {
-    let size: f32 = g.stat(BURST_SIZE)
+pub fn explode(mut g: Game, s: Shot) {
+    let size: f32 = g.stat(BURST_SIZE) * s.size
     g.say(BOOM)
     if g.booms.len() < 60 { g.booms.push(Boom { x: s.x, y: s.y, r: size, life: BOOM_TIME }) }
     for i in 0..g.enemies.len() {
@@ -445,6 +605,6 @@ priv fn explode(mut g: Game, s: Shot) {
         let gap: f32 = std.f32.max(0.0, d - e.kind.radius() - ORB_RADIUS)
         if !g.can_hit(e) || gap > size { continue }
         let share: f32 = 1.0 + (g.stat(EDGE_POWER) - 1.0) * gap / size
-        land_hit(mut g, i, g.stat(DAMAGE) * share, 1, dx / d, dy / d)
+        land_hit(mut g, i, g.damage() * s.power * share, 1, dx / d, dy / d, false)
     }
 }

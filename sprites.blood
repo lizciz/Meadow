@@ -26,9 +26,11 @@ pub fn ink(c: u8, kind: Kind) -> u32 {
         'A' => 0xe07a3c
         'v' => 0xb9a5f5
         'V' => 0x7d66c9
-        '1' => match kind { .Slime => 0x3f9a45, .Bat => 0x5b3d91, .Brute => 0xa3315f, .King => 0x2a5f9e }
-        '2' => match kind { .Slime => 0x6cc551, .Bat => 0x8359c0, .Brute => 0xd64d7f, .King => 0x4f9be0 }
-        '3' => match kind { .Slime => 0xc4f08a, .Bat => 0xb795ea, .Brute => 0xf7a1bd, .King => 0xb8e4ff }
+        'm' => 0xc3c9d1
+        'M' => 0x7d8492
+        '1' => match kind { .Slime => 0x3f9a45, .Bat => 0x5b3d91, .Brute => 0xa3315f, .King => 0x2a5f9e, .Mite => 0x9a4a1e, .Boar => 0x6e4426, .Spitter => 0x8f7a1e, .Snail => 0x6f8a2e, .Orc => 0x3a5c30, .Ghost => 0x8fa9c4, .Beetle => 0x3f4c68 }
+        '2' => match kind { .Slime => 0x6cc551, .Bat => 0x8359c0, .Brute => 0xd64d7f, .King => 0x4f9be0, .Mite => 0xe79b2f, .Boar => 0x9a6840, .Spitter => 0xd6b83c, .Snail => 0xa3c957, .Orc => 0x5e8f4a, .Ghost => 0xb8cfe4, .Beetle => 0x6f82a8 }
+        '3' => match kind { .Slime => 0xc4f08a, .Bat => 0xb795ea, .Brute => 0xf7a1bd, .King => 0xb8e4ff, .Mite => 0xffd98a, .Boar => 0xe0a58a, .Spitter => 0xf5e79a, .Snail => 0xd9eda0, .Orc => 0x8fbf6a, .Ghost => 0xf0f7ff, .Beetle => 0xc3d2ee }
         _ => 0xff00ff
     }
 }
@@ -371,6 +373,382 @@ pub const DAGGER_ICON: str = """
     ...........
     """
 
+// One icon per special, all `ICON_W` wide.
+pub const SPLIT_ICON: str = """
+    .......ww..
+    ......wwww.
+    .....nn.ww.
+    ....nn.....
+    .g.nn......
+    ggnn....ww.
+    ggnnnnnwwww
+    .g.nn...ww.
+    ....nn.....
+    .....nn.ww.
+    ......wwww.
+    .......ww..
+    """
+
+pub const VOLATILE_ICON: str = """
+    .....y.....
+    .y...y...y.
+    ..y.yyy.y..
+    ...yoooy...
+    ..yoowooy..
+    yyyowwwoyyy
+    ..yoowooy..
+    ...yoooy...
+    ..y.yyy.y..
+    .y...y...y.
+    .....y.....
+    ...........
+    """
+
+pub const FOCUS_ICON: str = """
+    .....g.....
+    ...ggggg...
+    ..g..g..g..
+    .g...g...g.
+    .g..rrr..g.
+    gggrrwrrggg
+    .g..rrr..g.
+    .g...g...g.
+    ..g..g..g..
+    ...ggggg...
+    .....g.....
+    ...........
+    """
+
+pub const HEAVY_ICON: str = """
+    .........ww
+    .......wwww
+    ......wwwww
+    .....eewww.
+    ....eeeeww.
+    ...eeee.w..
+    ..eeee.....
+    GGeee......
+    GGGe.......
+    GGGG.......
+    .GGGG......
+    ..GG.......
+    """
+
+pub const ORBIT_ICON: str = """
+    ...vvvvv...
+    ..v.....v..
+    .v.......VV
+    v.......VvV
+    v...w....VV
+    v..www....v
+    v...w.....v
+    VV........v
+    VvV......v.
+    VV......v..
+    ..v....v...
+    ...vvvv....
+    """
+
+pub const CLUSTER_ICON: str = """
+    .....VV....
+    ....VvvV...
+    ....VvvV...
+    .....VV....
+    ....V..V...
+    ...VVVVVV..
+    ...VvwwvV..
+    .V.VvwwvV.V
+    VvVVVVVVVVv
+    VvV.V..V.Vv
+    .V........V
+    ...........
+    """
+
+pub const HOLE_ICON: str = """
+    ....vvvv...
+    ..vv....vv.
+    .v..VVVV..v
+    v..VkkkkV.v
+    v.VkkkkkkV.
+    v.VkkwkkkV.
+    v.VkkkkkkV.
+    .vVkkkkkkV.
+    .v.VkkkkVv.
+    ..v.VVVV.v.
+    ...vv..vv..
+    .....vv....
+    """
+
+pub const KNIFE_ICON: str = """
+    .......wwww
+    ......wzzw.
+    .....wzzw..
+    ....wzzw...
+    .r.wzzw....
+    .rrwzw.....
+    ..rrw......
+    .nnrrr.....
+    nn...r.....
+    n..........
+    .p.p.p.....
+    p.p.p......
+    """
+
+pub const BLEED_ICON: str = """
+    r.........r
+    rr.......rr
+    .rr..r..rr.
+    ..r.rrr.r..
+    ....rrr....
+    ...rprrr...
+    ...rprrr...
+    ..rprrrrr..
+    ..rprrrrr..
+    ..rrrrrrr..
+    ...rrrrr...
+    ....rrr....
+    """
+
+pub const SHADOW_ICON: str = """
+    ....VVV....
+    ...VVVVV...
+    ..VVkkkVV..
+    ..VkrkrkV..
+    ..VVkkkVV..
+    ...VVVVV...
+    ..VVVVVVV..
+    .VVVVVVVVV.
+    .VVVVVVVV..
+    ..VV.VVV...
+    .V...VV....
+    ....V......
+    """
+
+pub const WAVE_ICON: str = """
+    ...www.....
+    .....wzz...
+    ......wzzb.
+    .......wzzb
+    .......wzzb
+    .......wzzb
+    .......wzzb
+    .......wzzb
+    ......wzzb.
+    .....wzz...
+    ...www.....
+    ...........
+    """
+
+pub const PARRY_ICON: str = """
+    ww.......oo
+    wzw.....oyo
+    .wzw....oo.
+    ..wzw..o...
+    ...wzwo....
+    ....yyy....
+    ...oyyw....
+    ..o..wzw...
+    .yy...wzw..
+    .nyy...wzw.
+    nn.y....wzw
+    n........ww
+    """
+
+pub const AXE_ICON: str = """
+    ..mm.nn....
+    .mmmmnn....
+    mmmmmnn....
+    wmmmmnn....
+    wmmmmnn....
+    .wmmmnn....
+    ..ww.nn....
+    .....nn....
+    .....nn....
+    .....nn....
+    .....nn....
+    .....dd....
+    """
+
+pub const STATIC_ICON: str = """
+    ...zzz.....
+    ..zz..yy.yy
+    .zzz...yyy.
+    ..zzz.yyyyy
+    ...zz..y.y.
+    ..zz.......
+    .zzwwz.....
+    ...wz..y...
+    ..wz..yyy..
+    .zz...yyy..
+    .z.....y...
+    ...........
+    """
+
+pub const PANIC_ICON: str = """
+    .o..o..o...
+    .oo.oo.oo..
+    .oyooyooyo.
+    ooyyyyyyyoo
+    oykkyyykkyo
+    oykwyyykwyo
+    oyyyyyyyyyo
+    oyyykkkyyyo
+    oyykkkkkyyo
+    .oykkkkkyo.
+    ..oyyyyyo..
+    ...ooooo...
+    """
+
+pub const COMBUST_ICON: str = """
+    g....o....g
+    .g..ooo..g.
+    ..goooooo..
+    ..ooyyyoog.
+    .ooyyyyyoo.
+    ooyygggyyoo
+    ooygggggyoo
+    .ooyyggyoo.
+    ..goyyyoo..
+    .g.ooooo.g.
+    g...ooo...g
+    .....o.....
+    """
+
+pub const SKULL_ICON: str = """
+    ..ggggggg..
+    .gTTTTTTTg.
+    gTTTTTTTTTg
+    gTkkTTTkkTg
+    gTkkTTTkkTg
+    gTTTTkTTTTg
+    .gTTTTTTTg.
+    ..gTkTkTg..
+    ..gTkTkTg..
+    ...ggggg...
+    .g...g...g.
+    ...........
+    """
+
+pub const EYE_ICON: str = """
+    ...........
+    ...eeeee...
+    .eewwwwwee.
+    eewwwbwwwee
+    ewwwbbbwwwe
+    ewwwbkbwwwe
+    ewwwbbbwwwe
+    eewwwbwwwee
+    .eewwwwwee.
+    ...eeeee...
+    ...........
+    ...........
+    """
+
+pub const REBIRTH_ICON: str = """
+    .....y.....
+    y...yyy...y
+    yy..yoy..yy
+    yoy.yoy.yoy
+    yoyyyoyyyoy
+    .yooyoyooy.
+    .yooooooooy
+    ..yyooooy..
+    ...yooooy..
+    ...yoroy...
+    ..y..r..y..
+    .....r.....
+    """
+
+pub const GLASS_ICON: str = """
+    .......oo..
+    ......oyyo.
+    .....n.oo..
+    ....n......
+    ..zzwzz....
+    .zwwzzzz...
+    zwwzzkzzz..
+    zwzzkzzzz..
+    zzzkzkzzz..
+    zzzzzkzzz..
+    .zzzkzzz...
+    ..zzzzz....
+    """
+
+pub const FIELD_ICON: str = """
+    ...vvvvv...
+    .vv.....vv.
+    .v.......v.
+    v....k....v
+    v...kbk...v
+    v...kbk...v
+    v...kbk...v
+    v...kkk...v
+    v.........v
+    .v.......v.
+    .vv.....vv.
+    ...vvvvv...
+    """
+
+pub const PUSH_ICON: str = """
+    .....v.....
+    ....vvv....
+    ...v.v.v...
+    .....v.....
+    ..v.....v..
+    .v...V...v.
+    vvvvVVVvvvv
+    .v...V...v.
+    ..v.....v..
+    ...v.v.v...
+    ....vvv....
+    .....v.....
+    """
+
+pub const TEAR_ICON: str = """
+    ...vvvvv...
+    .vv...r.vv.
+    .v...rr..v.
+    v...rr....v
+    v..rrrrr..v
+    v....rr...v
+    v...rr....v
+    v..rr..r..v
+    v.rr..rr..v
+    .v...rr..v.
+    .vv.r...vv.
+    ...vvvvv...
+    """
+
+pub const STAND_ICON: str = """
+    ....mmm....
+    ...mmmmm...
+    ..mmMmMmm..
+    ..mmmmmmm..
+    ...mmmmm...
+    ..MMMMMMM..
+    .MMMMMMMMM.
+    .MMMMMMMMM.
+    ..MMM.MMM..
+    ..MMM.MMM..
+    nnnnnnnnnnn
+    .d.d.d.d.d.
+    """
+
+pub const ROOTS_ICON: str = """
+    ...ggggg...
+    ..gggGggg..
+    .ggGggggGg.
+    ..ggggGgg..
+    ....nnn....
+    ....nnn....
+    nnnnnnnnnnn
+    ...n.n.n...
+    ..n..n..n..
+    .n..n.n..n.
+    n..n...n..n
+    ...n....n..
+    """
+
 pub const BAT_W: i32 = 16
 
 pub const BAT_UP: str = """
@@ -394,6 +772,165 @@ pub const BAT_DOWN: str = """
     k111k222222k111k
     k1kk.kk33kk.kk1k
     kk.....kk.....kk
+    """
+
+pub const MITE_W: i32 = 7
+
+pub const MITE: str = """
+    .kkkkk.
+    k22322k
+    kw22w2k
+    k11111k
+    .k.k.k.
+    """
+
+pub const BOAR_W: i32 = 20
+
+/// Facing right, like everyone below.
+pub const BOAR: str = """
+    .....kkkkkkk........
+    ..kkk1111111kkkk....
+    .k1112222222111kkk..
+    k1122222222222111k..
+    k12222222222222222k.
+    k12222222222222wk2kk
+    k1222222222222kk2333
+    k122222222222222233k
+    .k1222222222222wwkk.
+    .kk111111111111kwk..
+    ..k11k11kk.k11k11k..
+    ..kkkkkk...kkkkkk...
+    """
+
+pub const SPITTER_W: i32 = 16
+
+pub const SPITTER: str = """
+    ...kk......kk...
+    ..k33k....k33k..
+    ..kwkk....kkwk..
+    ..k22kkkkkk22k..
+    .k222222222222k.
+    k22222222222222k
+    k22kkkkkkkkkk22k
+    k2kooooooooook2k
+    k22kkkkkkkkkk22k
+    .k222333333222k.
+    .k112222222211k.
+    ..kk11111111kk..
+    .k11k......k11k.
+    .kkkk......kkkk.
+    """
+
+pub const SPITTER_FULL_W: i32 = 16
+
+/// Cheeks full, about to spit.
+pub const SPITTER_FULL: str = """
+    ...kk......kk...
+    ..k33k....k33k..
+    ..kwkk....kkwk..
+    .kk22kkkkkk22kk.
+    k22222222222222k
+    k33222kkkk22233k
+    33322kooook22333
+    33322koyyok22333
+    k3322kooook2233k
+    .k2222kkkk2222k.
+    .k112222222211k.
+    ..kk11111111kk..
+    .k11k......k11k.
+    .kkkk......kkkk.
+    """
+
+pub const SNAIL_W: i32 = 18
+
+pub const SNAIL: str = """
+    ....kkkkkk........
+    ..kkaaaaaakk..k..k
+    .kaaAAAAAaaak.k..k
+    .kaAaaaaaAaak.k22k
+    kaAaAAAAaAaaakwkwk
+    kaAaAaaAaAaaak222k
+    kaAaAAaaaAaaak222k
+    kaaAaaaaAaaak2222k
+    .kaaAAAAaaakk222k.
+    .kkaaaaaaakk2222k.
+    k22kkkkkkk22222k..
+    k33333333333333k..
+    .kkkkkkkkkkkkkk...
+    """
+
+pub const ORC_W: i32 = 20
+
+pub const ORC: str = """
+    .......kkkkkk.......
+    ......k222222k......
+    .....k22222222k.....
+    .....k2kk22kk2k.....
+    .....k2rk22rk2k.....
+    .....k22222222k.....
+    .....kw222222wk.....
+    ..kkkkk111111kkkkk..
+    .kMmmMk222222kMmmMk.
+    kMmmmMnnnnnnnnMmmmMk
+    k222kknmmmmmmnkk222k
+    k222kknmMMMMmnkk222k
+    k122kknmmmmmmnkk221k
+    k1222knnnnnnnnk2221k
+    .k22k.kyyyyyyk.k22k.
+    .kkkk.kddddddk.kkkk.
+    ......kddkkddk......
+    .....k111kk111k.....
+    .....kkkkkkkkkk.....
+    """
+
+pub const MAUL_W: i32 = 10
+
+/// The orc's hammer, held up while he winds up.
+pub const MAUL: str = """
+    kkkkkkkkkk
+    kmmmmmmMMk
+    kmMMMMMMMk
+    kMMMMMMMMk
+    kkkkkkkkkk
+    ....knk...
+    ....knk...
+    ....knk...
+    ....knk...
+    ....knk...
+    ....kkk...
+    """
+
+pub const GHOST_W: i32 = 14
+
+pub const GHOST: str = """
+    .....kkkk.....
+    ...kk3333kk...
+    ..k33333322k..
+    ..k33333332k..
+    .k33kk33kk32k.
+    .k33kk33kk32k.
+    .k3333333322k.
+    .k3333kk3322k.
+    .k3333kk3322k.
+    .k3333333222k.
+    .k3333332222k.
+    .k23322332212k
+    .k2k22kk22k12k
+    ..k.kk..kk.kk.
+    """
+
+pub const BEETLE_W: i32 = 16
+
+pub const BEETLE: str = """
+    ....kkkkkk......
+    ..kk333222kk....
+    .k3332k22222k.k.
+    k3322k2222222kwk
+    k222k22222221kkk
+    k222k2222221knwk
+    k111k1111111knnk
+    .kkkkkkkkkkkkkk.
+    .kk..kk..kk.....
     """
 
 pub const HEART_W: i32 = 7
