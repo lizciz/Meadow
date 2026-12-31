@@ -1,4 +1,194 @@
-# Plan: balance, new enemies, special upgrades
+# Plan: harder waves, champions, new bosses, chaos orbs
+
+Made 2026-12-31 from the second playtest. **Nothing here is built yet.** Older plans follow below; where they
+differ, this one goes first. All numbers are starting points for playtests.
+
+## What was measured first
+
+160 bot runs per row, in a scratch copy. Bots play worse than you, so compare the rows, not the waves.
+
+| Variant | Middle run ends at wave | Runs reaching 31 | Runs over by wave 10 |
+|---|---|---|---|
+| Today | 20 | 53 | 36 |
+| Health +10% a wave, rest as today | 20 | 30 | 36 |
+| Health, damage **and** armor +10% | 10 | 1 | 91 |
+| Phase 1 below: health +10%, tougher orcs and beetles, bigger puddles, fewer hearts | 15 | 23 | 42 |
+
+- **+10% on everything is a wall; on health alone it does what we want:** late runs get harder, early ones don't.
+- **Hearts really do pile up:** 1 a wave at first, 4.6 around wave 12, 15 around wave 27. The cause is a fixed
+  chance per kill times more and more kills.
+- **Most runs that fail, fail on a boss wave** (65 of 107). So new bosses matter more for difficulty than any scaling number.
+
+## Decisions, and where they differ from the ideas
+
+1. **+10% is for health only.** Damage stays at +2% and armor at +4%.
+2. **Beetles need health more than armor.** With 12 health and 8 armor, a hit of 20 still kills one at once, while
+   a hit of 10 is already down to the quarter that always gets through, so more armor alone changes nothing for it.
+3. **Hearts get rarer as waves grow**, instead of a lower chance for everyone. A lower chance would starve early
+   waves, where there is only 1 a wave, and still flood late ones.
+4. **Spawns come in surges, not as pure randomness.** Random gaps between single enemies even out and feel the
+   same as today. Calm, then a flood from one side, is what you notice.
+5. **Hostile poison becomes purple.** It now has exactly the color of *your* poison, so this fixes a real mix-up.
+   Purple then means danger on the ground, so chaos orbs must not be purple.
+6. **Chaos orbs exclude Cluster and Singularity**, which only work on explosions. This is the first "excludes".
+7. **Lightning joins chaos orbs by itself**, without a third card. With about 4 specials in a run, a card that
+   needs two others would hardly ever be seen.
+8. **Every boss gets a moment of weakness.** Otherwise a hovering witch or fleeing bat is miserable for knights
+   and rogues, and a heavily armored beetle for anyone with many small hits.
+9. **Bosses can't be walked away from.** The meadow is endless, so slow ones need reach and the plant must follow.
+
+---
+
+## Phase 1: Numbers
+
+- `TOUGHER` 0.05 to **0.10**.
+- **Orc** armor 4 to **7**. **Beetle** health 12 to **24**, armor 8 to **10**.
+- **Hearts and re-rolls:** the chance per kill is multiplied by `sqrt(60 / wave budget)`, at most 1. A heart heals
+  **25** instead of 20. Hearts per wave:
+
+  | Waves | 1-4 | 5-9 | 10-14 | 15-19 | 20-24 | 25-30 |
+  |---|---|---|---|---|---|---|
+  | Today | 1.1 | 2.1 | 4.6 | 6.9 | 10.6 | 15.3 |
+  | New | 1.0 | 1.5 | 2.4 | 2.8 | 3.7 | 4.2 |
+
+  Re-rolls go from up to 0.9 a wave to about 0.25.
+- **HEART CHANCE** steps 1.5% to 1%, limit 100% to 12%.
+- **Heart Rush** lives on hearts: RUSH TIME 8 to 12 s, so it isn't weakened by accident.
+
+**Tests:** hearts expected per wave stay under a limit up to wave 40; a hit of 20 no longer kills a new beetle.
+
+## Phase 2: Purple puddles and surges
+
+**Puddles**
+- Radius 10 to **16**, time 4 to **8 s**. They now join into a trail. That is about five times the poisoned ground
+  per snail, so damage stays at 4 per half second and overlapping puddles still count once.
+- Purple with bubbles that swell and pop, and a dark rim. The snail gets a purple shell and foot to match.
+- `Puddle` gets its own radius and full time, for the shaman's pools. At the limit the oldest goes, instead of no new one coming.
+
+**Surges**, from wave 3, not on boss waves
+- The wave's enemies are split into random parts: calm at about half pace, surges at about three times the pace. 1 surge at
+  first, up to 3 later. Same enemies in total, so it changes the rhythm and not the budget.
+- A surge comes mostly from **one side**, so there is a way out, with a horn one second before.
+- Never two surges in a row, and no surge as the very first thing in a wave.
+
+**Tests:** every enemy still comes; the calm after a surge exists for any seed; a wave takes about as long as before.
+
+## Phase 3: Groundwork for champions and bosses
+
+No visible change. Existing tests and the bot report must come out the same.
+
+- Size, full health, armor and damage move from `Kind` to each `Enemy`. Today full health is worked out from kind and wave.
+- `is_boss()` replaces the checks for the king in 8 files: stun, fear, execution, bleeding, crowding, health bar and so on.
+- `Boss` holds what all bosses share; each boss gets its own steps, health bar name and death.
+- **Marked spots:** one list of "this circle is hit in x seconds", which drawing and bots both read. Used by bottles,
+  the witch and the plant.
+- `Ball` gets a kind, size, damage and speed. Parry and Force Push must keep working on all of them.
+- **Sounds:** 53 of 64 are taken, so 11 are left for all of this. Reuse where possible.
+
+## Phase 4: Champions
+
+- **When:** 5 to 8 waves after the last one, at random; one wave later if that is a boss wave. The first between
+  waves 4 and 7. That averages between 6 and 7, and avoids both three in a row and none for 15 waves.
+- **Who:** a slime, bat, brute, boar, spitter, snail, orc or beetle that has already been in play. Not mites
+  (a group) or ghosts (invisible).
+- **What:** 1.7 times the size, gold with a glow, twice the health of its kind plus 30 per wave, 1.5 times the
+  armor and damage, slightly slower. Its attack grows with it: a wider hammer, a longer charge, bigger puddles.
+  It counts as half a boss: stuns are half as long, bleeding half as strong, no instant execution.
+- It comes in the middle of the wave with its own sound and health bar.
+- **Reward:** the game stops and you choose **1 of 3 epic upgrades** of normal stats, not specials. Normal re-rolls work.
+- **Care:** a menu in the middle of a fight is new. Wait 0.4 s after the kill, ignore keys for 0.6 s so mashing space
+  can't choose for you, and give 1 s of safety after. If you die in the same tick, you are dead.
+
+An epic is worth 2 steps, so this adds very roughly a sixth to your growth. Phase 9 checks it against the +10% health.
+
+**Tests:** never on a boss wave; never more than 9 waves apart; the wave goes on exactly where it stopped; also when the champion
+was the last enemy.
+
+## Phase 5: Boss order and the Shaman Orc
+
+**Order.** Wave 5 is always the king: he teaches "leave the red circle". Then a random boss you haven't met this run;
+once all are done, start over. Witch and bat only from wave 15. Health grows 300 per boss wave as now, times a factor per boss.
+More visits also means more bottles, balls or charges.
+
+**Shaman Orc** (health x1): slow, hurts on touch.
+- Throws round purple bottles in a high arch at a marked spot, 1.1 s in the air. They leave a pool of radius 34 for **10 s**.
+- 1 bottle at first, later 3: one at you, the others where you are heading.
+- **Weak moment:** after a volley he stirs his next brew for 2 s and stands still.
+- At most 6 pools, so there is always ground left.
+
+First, because it needs only marked spots and puddles.
+
+## Phase 6: The two that charge
+
+Both ideas were charges, and boars charge too. So they are made opposites:
+
+**Rhinoceros beetle** (health x0.8, very high armor), the one with the big horn. *One heavy charge you see coming.*
+- Stomps on the spot, turning slowly, then locks for 0.7 s with a wide marked lane, and crosses the whole screen.
+- About 45 wide. At walking speed you need about 0.4 s to get clear, so it is fair but not free.
+- Runs over trees. **Rocks stop it**, which stuns it for 3 s. Trees can't do it too: nearly every charge would hit one.
+- **Weak moment:** after a charge it is worn out for 1.5 s, or stunned, and its **armor is gone**. So timing beats raw
+  damage, and small hits stay useful.
+
+**Giant bat** (health x0.7, no armor). *Many quick ones, you keep moving.*
+- Flies off to the edge of the screen: that is the warning. Then 2 to 5 charges in quick succession, roughly at you,
+  each with a thin line shown 0.35 s before.
+- Flies over everything. Every second charge drops a small bat.
+- **Weak moment:** after the last charge it lands, dizzy, for 2.5 s near you. Without this, its flying away would only be waiting.
+
+## Phase 7: The two that shoot
+
+**Maw plant** (health x1.2)
+- Rooted. Swells up for 1.2 s, then spews a ring of 10 to 18 balls, always with a gap wide enough to walk through.
+- From its second visit also a fan of balls aimed at you.
+- If you get too far away it sinks into the ground and comes up at a marked spot near you.
+- **Weak moment:** it hangs limp for 2 s after spewing.
+
+**Witch** (health x0.7), last because she needs the most art and rules.
+- Hovers on her broom at a distance. 5 orbs circle her, then she points and they come one by one, so you can count them.
+- Three kinds, told apart by color **and** shape:
+
+  | Orb | What it does | How to avoid it |
+  |---|---|---|
+  | Red, big | Explodes on the marked spot where you stood | Walk away |
+  | Blue, with a tail | Follows you a little for 3 s | Turn sharply |
+  | Yellow, small | Straight and very fast, after a thin line for 0.4 s | Step aside |
+
+- Her first visit uses two kinds, later all three.
+- **Weak moment:** when all 5 are gone she sinks down, tired, for 2.5 s.
+
+**Tests for every boss:** each attack can be dodged by walking once its warning starts; it hurts if you stand
+still; every class can reach the boss in its weak moment; it follows if you run.
+
+## Phase 8: Chaos orbs (mage special)
+
+- Orbs no longer explode. They grow to twice the size, fly straight at about 40% speed, go through everyone, and last 3.5 s.
+- Every 0.4 s an orb hits everyone close to it for **40%** of your damage. Armor counts as if it were one full hit, or
+  the small pulses would do almost nothing to beetles.
+- No knockback, or it would push enemies out of its own reach. Burn, poison and so on have 40% of their usual chance.
+- **No stat may become useless:** BURST SIZE is the reach, EDGE POWER works as before, ECHO CHANCE makes a pulse hit twice,
+  ORB PULL pulls, ORB SPEED makes it get further, ATTACK RANGE makes it last longer.
+- **With Lightning**, every orb also strikes someone close by every 0.8 s. Its card says so once you own Lightning.
+- Colors: white core with cyan and pink sparks.
+- **Watch:** many orbs on one slow boss at once. If the bots show it running away, limit how many can hit the same enemy.
+
+This phase depends on no other and can move up if you want it sooner.
+
+## Phase 9: Tuning
+
+- Teach the bots the new attacks as each phase is built, or the report says nothing about them.
+- The report also prints which wave and which enemy ended a run, hearts per wave and champions killed.
+- Targets: no boss ends more than twice as many runs as another; no class runs away. In today's numbers rogues do best and
+  a weapon build is strongest.
+- Update `README.md`.
+
+## Order
+
+1 and 2 are small and can be playtested at once. 3 must come before 4 to 7. Play after 4 and after every boss, before
+building the next: a boss that isn't fun is cheaper to change alone. Each finished step is its own commit.
+
+---
+
+# Earlier plan: balance, new enemies, special upgrades
 
 ## After the playtest of 2026-12-31: small numbers, armor, slow scaling
 
