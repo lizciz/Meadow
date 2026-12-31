@@ -81,6 +81,7 @@ priv fn steer_bot(g: Game) -> u32 {
             let x: f32 = g.x + dx / d * ahead
             let y: f32 = g.y + dy / d * ahead
             for e in g.enemies {
+                if e.is_boss() && g.boss.away() { continue }
                 let gap: f32 = length(e.x - x, e.y - y) - e.radius() - 5.0
                 if gap < shy && !e.hidden() { bad += 1.5 * (1.0 - std.f32.max(gap, 0.0) / shy) + (if gap < 3.0 { 1.5 } else { 0.0 }) }
                 if e.kind is .Orc && e.stage is .WindUp && length(e.to_x - x, e.to_y - y) < e.hammer_radius() + 4.0 { bad += 6.0 }
@@ -93,6 +94,14 @@ priv fn steer_bot(g: Game) -> u32 {
             }
             if g.boss.act is .Leap && length(g.boss.to_x - x, g.boss.to_y - y) < SLAM_RADIUS + 6.0 { bad += 6.0 }
             for l in g.lobs { if length(l.x - x, l.y - y) < l.r + 5.0 { bad += 5.0 } }
+            for b in g.balls {
+                // The fast ones have to be seen coming.
+                let speed: f32 = length(b.vx, b.vy)
+                if b.back || speed < 150.0 { continue }
+                let along: f32 = ((x - b.x) * b.vx + (y - b.y) * b.vy) / speed
+                let across: f32 = std.f32.abs((x - b.x) * b.vy - (y - b.y) * b.vx) / speed
+                if along > 0.0 && across < 14.0 { bad += 3.0 }
+            }
             for b in g.balls { if !b.back && length(b.x + b.vx * 0.3 - x, b.y + b.vy * 0.3 - y) < 16.0 { bad += 3.0 } }
             for p in g.puddles { if length(p.x - x, p.y - y) < p.reach() + 3.0 { bad += 0.7 } }
         }

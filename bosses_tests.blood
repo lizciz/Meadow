@@ -104,7 +104,7 @@ test "the rhino beetle's charge crosses the screen, and can be walked out of" {
         run(mut g, keys, 46)
         while g.enemies[0].stage is .Strike { g.tick(keys) }
         assert (g.hp < 100.0) == (keys == 0)
-        assert g.enemies[0].stage is .Recover && x - g.enemies[0].x > 350.0
+        assert g.enemies[0].stage is .Recover && x - g.enemies[0].x > 300.0
     }
 }
 
@@ -185,5 +185,118 @@ test "a dive can be walked out of" {
         g.boss.n = 1
         run(mut g, keys, 80)
         assert (g.hp < 100.0) == (keys == 0)
+    }
+}
+
+test "the plant's ring has one wide gap, and grows with every visit" (seed: u64) {
+    for wave in [10u32, 20, 40] {
+        let g = facing_boss(.Maw, 100.0, wave)
+        for _ in 0..seed { let _ = roll(mut g) }
+        while g.balls.len() == 0 { g.tick(0) }
+        assert g.balls.len().to_u32() == seeds_in(wave)
+        // The widest angle between two neighbors.
+        let angles: Vec<f32> = []
+        for b in g.balls { angles.push(std.f32.atan2(b.vy, b.vx)) }
+        let widest: f32 = 0.0
+        for a in angles {
+            let next: f32 = std.f32.TAU
+            for o in angles {
+                let turn: f32 = o - a
+                if turn < 0.001 { turn += std.f32.TAU }
+                next = std.f32.min(next, turn)
+            }
+            widest = std.f32.max(widest, next)
+        }
+        assert std.f32.abs(widest - RING_GAP) < 0.01
+    }
+    assert seeds_in(10) == 10 && seeds_in(100) == 18
+}
+
+test "there is always a way to walk that no ball of a ring hits" (seed: u64) {
+    let g = facing_boss(.Maw, 90.0, 40)
+    for _ in 0..seed { let _ = roll(mut g) }
+    while g.balls.len() == 0 { g.tick(0) }
+    let ways: u32 = 0
+    for keys in [0u32, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_UP | KEY_LEFT, KEY_DOWN | KEY_LEFT] {
+        let h = facing_boss(.Maw, 90.0, 40)
+        for _ in 0..seed { let _ = roll(mut h) }
+        while h.balls.len() == 0 { h.tick(0) }
+        // Only the ring counts here, not the fan after it.
+        h.enemies[0].stage = .Recover
+        h.enemies[0].left = 10.0
+        run(mut h, keys, 150)
+        if h.hp == 100.0 { ways += 1 }
+    }
+    assert ways >= 1
+}
+
+test "walk away from the plant and it comes up near you, at a marked spot you can leave" {
+    for keys in [0u32, KEY_UP, KEY_DOWN] {
+        let g = facing_boss(.Maw, 260.0, 10)
+        g.tick(0)
+        assert g.boss.sunk && g.lobs.len() == 1 && !g.can_hit(g.enemies[0])
+        assert length(g.lobs[0].x - g.x, g.lobs[0].y - g.y) < 90.0
+        // Right under your feet, to be mean.
+        g.lobs[0].x = g.x
+        g.lobs[0].y = g.y
+        run(mut g, keys, 82)
+        assert !g.boss.sunk && g.can_hit(g.enemies[0]) && g.enemies[0].x == 0.0
+        assert (g.hp < 100.0) == (keys == 0)
+    }
+}
+
+test "the witch sends her five orbs one after another, then is tired" {
+    let g = facing_boss(.Witch, 110.0, 20)
+    g.safe = 1000.0
+    let sent: u32 = 0
+    let last: u32 = 0
+    let before: u32 = 0
+    while !(g.enemies[0].stage is .Recover) {
+        g.tick(0)
+        if g.boss.n < before {
+            assert before - g.boss.n == 1 && (sent == 0 || g.ticks - last > 20)
+            sent += 1
+            last = g.ticks
+        }
+        before = g.boss.n
+    }
+    assert sent == 5
+    let x: f32 = g.enemies[0].x
+    run(mut g, 0, 120)
+    assert g.enemies[0].x == x
+}
+
+test "each of the witch's orbs hits whoever stands still, and can be avoided" {
+    for (orb, away) in [(Orb.Fire, KEY_UP), (.Seek, KEY_LEFT), (.Dart, KEY_UP)] {
+        for keys in [0u32, away] {
+            let g = facing_boss(.Witch, 110.0, 20)
+            g.boss.n = 1
+            g.boss.orbs[0] = orb
+            g.enemies[0].stage = .Strike
+            run(mut g, keys, 190)
+            assert (g.hp < 100.0) == (keys == 0)
+        }
+    }
+}
+
+test "on her first visit the witch only knows two kinds of orb" (seed: u64) {
+    let g = facing_boss(.Witch, 110.0, 15)
+    for _ in 0..seed { let _ = roll(mut g) }
+    while g.boss.n == 0 { g.tick(0) }
+    for o in g.boss.orbs { assert !(o is .Dart) }
+}
+
+test "everyone can reach every boss in its weak moment, with time left to hit it" (seed: u64) {
+    for kind in KINDS {
+        if !kind.is_boss() || kind is .King { continue }
+        let g = facing_boss(kind, 120.0, 20)
+        for _ in 0..seed { let _ = roll(mut g) }
+        g.safe = 10000.0
+        until(mut g, .Recover)
+        let e: Enemy = g.enemies[0]
+        // The rogue has the shortest reach.
+        let walk: f32 = length(e.x - g.x, e.y - g.y) - e.radius() - start_value(.Dagger, RANGE)
+        let there: f32 = std.f32.max(0.0, walk) / start_value(.Dagger, MOVE_SPEED)
+        assert e.left - there > 0.4
     }
 }

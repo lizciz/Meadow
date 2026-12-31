@@ -20,6 +20,10 @@ pub struct Boss {
     pub kind: Kind = .King
     /// Charges or dives still to come in this attack. The king counts his leaps instead.
     pub n: u32 = 0
+    /// Whether the plant is underground.
+    pub sunk: bool = false
+    /// The witch's orbs. The first `n` still circle her.
+    pub orbs: [Orb; 5] = [.Fire; 5]
     pub act: Act = .Walk
     /// Seconds left of the current act.
     pub left: f32 = 0.0
@@ -41,6 +45,9 @@ pub fn boss_health(kind: Kind, wave: u32) -> f32 { kind.max_hp() * std.num.max(1
 /// Leaps in a row: one for the first boss, two for the next two, and so on, up to four.
 pub fn leaps_in_a_row(wave: u32) -> u32 { std.num.clamp(1 + wave / (BOSS_EVERY * 2), 1, 4) }
 
+/// Whether the boss is where nothing can reach it.
+pub fn Boss.away(b: Boss) -> bool { b.act is .Leap || b.sunk }
+
 /// How high the king is, 0..1.
 pub fn Boss.height(b: Boss) -> f32 {
     if b.act is .Leap { std.f32.sin((1.0 - b.left / LEAP_TIME) * std.f32.PI) } else { 0.0 }
@@ -49,7 +56,7 @@ pub fn Boss.height(b: Boss) -> f32 {
 /// What it is called over a health bar.
 pub fn Kind.title(k: Kind) -> view str {
     match k { .Slime => "SLIME", .Bat => "BAT", .Brute => "BRUTE", .King => "SLIME KING", .Mite => "MITE", .Boar => "BOAR", .Spitter => "SPITTER", .Snail => "SNAIL", .Orc => "ORC", .Ghost => "GHOST", .Beetle => "BEETLE"
-        .Shaman => "SHAMAN ORC", .Rhino => "RHINO BEETLE", .GiantBat => "GIANT BAT" }
+        .Shaman => "SHAMAN ORC", .Rhino => "RHINO BEETLE", .GiantBat => "GIANT BAT", .Maw => "MAW PLANT", .Witch => "WITCH" }
 }
 
 /// Where the boss is in `Game.enemies`.

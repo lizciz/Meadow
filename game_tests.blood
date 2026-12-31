@@ -292,6 +292,8 @@ test "sprites are rectangles of the declared width" {
     for art in [FLAME, DROP, SPARK, SHIELD, BIG_HEART, DASH_ICON, BLAST_ICON, SLOW_ICON, SWORD_ICON, BOW_ICON, STAFF_ICON, DAGGER_ICON] { check_art(art, FLAME_W.to_u64()) }
     check_art(SHAMAN, SHAMAN_W.to_u64())
     check_art(BOTTLE, BOTTLE_W.to_u64())
+    check_art(MAW, MAW_W.to_u64())
+    check_art(WITCH, WITCH_W.to_u64())
     for art in [RHINO, RHINO_OPEN] { check_art(art, RHINO_W.to_u64()) }
     for art in [GIANT_BAT_UP, GIANT_BAT_DOWN] { check_art(art, GIANT_BAT_W.to_u64()) }
     assert FONT.len() == (36 + MARKS.len()) * 5

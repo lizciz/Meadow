@@ -235,7 +235,7 @@ pub struct Game {
     pub ticks: u32 = 0
     /// Sounds waiting to be played, and when each may play again (see `sound.blood`).
     pub sounds: u64 = 0
-    pub quiet_until: [u32; 58] = [0; 58]
+    pub quiet_until: [u32; 63] = [0; 63]
     pub seed: u32
     priv rng: u32
 }

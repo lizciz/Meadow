@@ -36,6 +36,10 @@ pub fn boss_level(wave: u32) -> u32 { if wave < BOSS_EVERY * 3 { 0 } else { wave
 pub enum Cargo {
     /// Breaks into a pool of poison.
     Bottle
+    /// Explodes.
+    Fire
+    /// The plant comes up here.
+    Sprout
 }
 
 /// Something on its way to a marked spot, `left` seconds from landing.
@@ -64,7 +68,7 @@ pub fn run_lobs(mut g: Game) {
         let last: u64 = g.lobs.len() - 1
         g.lobs[i] = g.lobs[last]
         g.lobs.truncate(last)
-        match l.cargo { .Bottle => break_bottle(mut g, l) }
+        match l.cargo { .Bottle => break_bottle(mut g, l), .Fire => blow_up(mut g, l), .Sprout => come_up(mut g, l) }
         if g.is_over() { return }
     }
 }
@@ -127,14 +131,15 @@ priv fn shaman(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, speed: f32) 
 // open and its armor is gone.
 
 pub const RHINO_SPEED: f32 = 280.0
-/// A charge goes right across the screen.
-pub const RHINO_RUN: f32 = 390.0
+/// A charge goes most of the way across the screen. It ends far behind you, so it has to be tired for long enough that
+/// a knight or rogue can get there.
+pub const RHINO_RUN: f32 = 340.0
 pub const RHINO_WARN: f32 = 0.75
 /// Degrees it turns per second: at first, and between two charges in a row.
 pub const RHINO_TURN: f32 = 75.0
 pub const RHINO_SPIN: f32 = 260.0
-pub const RHINO_TIRED: f32 = 1.8
-pub const RHINO_STUNNED: f32 = 3.2
+pub const RHINO_TIRED: f32 = 3.2
+pub const RHINO_STUNNED: f32 = 4.5
 
 /// Charges in a row.
 pub fn charges_in(wave: u32) -> u32 { std.num.min(3, 1 + boss_level(wave)) }
@@ -251,12 +256,164 @@ priv fn giant_bat(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, speed: f3
     }
 }
 
+// The Maw Plant: it is rooted, swells up, and spews a ring of balls with one gap in it. Walk away and it comes up
+// elsewhere, near you.
+
+pub const SWELL_TIME: f32 = 1.2
+pub const LIMP_TIME: f32 = 2.2
+pub const SEED_SPEED: f32 = 68.0
+/// Width of the gap in a ring, in radians.
+pub const RING_GAP: f32 = 0.95
+pub const MAW_REACH: f32 = 185.0
+pub const SPROUT_TIME: f32 = 1.3
+pub const SPROUT_RADIUS: f32 = 30.0
+
+/// Balls in a ring.
+pub fn seeds_in(wave: u32) -> u32 { std.num.min(18, 10 + 2 * boss_level(wave)) }
+
+priv fn spew(mut g: Game, e: Enemy, a: f32, speed: f32) {
+    let (ux, uy): (f32, f32) = (std.f32.cos(a), std.f32.sin(a))
+    g.balls.push(Ball { x: e.x + ux * 16.0, y: e.y + uy * 16.0, vx: ux * speed, vy: uy * speed, life: 5.0, from: .Maw, damage: 18.0, r: 5.0 })
+}
+
+priv fn maw(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32) {
+    let done: bool = e.left <= 0.0
+    match e.stage {
+        // Underground; `come_up` ends it.
+        .Roam if g.boss.sunk => {}
+        .Roam => {
+            if d > MAW_REACH {
+                g.boss.sunk = true
+                g.say(BURROW)
+                burst(mut g, e.x, e.y, 20, 0x6b4a2c)
+                let a: f32 = roll(mut g) * std.f32.TAU
+                g.lobs.push(Lob { cargo: .Sprout, x0: e.x, y0: e.y, x: g.x + std.f32.cos(a) * 80.0, y: g.y + std.f32.sin(a) * 80.0, r: SPROUT_RADIUS, left: SPROUT_TIME, full: SPROUT_TIME, from: .Maw })
+            } else if e.wait <= 0.0 { e.go(.WindUp, SWELL_TIME); g.say(SWELL) }
+        }
+        .WindUp => if done {
+            g.say(SPEW)
+            let n: u32 = seeds_in(g.wave)
+            let start: f32 = roll(mut g) * std.f32.TAU
+            for k in 0..n { spew(mut g, e, start + RING_GAP / 2.0 + (std.f32.TAU - RING_GAP) * k.to_f32() / (n - 1).to_f32(), SEED_SPEED) }
+            if boss_level(g.wave) == 0 { e.go(.Recover, LIMP_TIME) } else { e.go(.Strike, 0.7) }
+        }
+        // From its second visit on, a fan at you follows.
+        .Strike => if done {
+            g.say(SPEW)
+            for k in -2i32..3 { spew(mut g, e, std.f32.atan2(dy, dx) + k.to_f32() * 0.24, 90.0) }
+            e.go(.Recover, LIMP_TIME)
+        }
+        .Recover => if done { e.go(.Roam, 0.0); e.wait = 1.3 }
+    }
+}
+
+priv fn come_up(mut g: Game, l: Lob) {
+    g.boss.sunk = false
+    g.say(BURROW)
+    g.shake = std.f32.max(g.shake, 0.2)
+    burst(mut g, l.x, l.y, 30, 0x6b4a2c)
+    let .Some(i) = g.boss_at() else { return }
+    g.enemies[i].x = l.x
+    g.enemies[i].y = l.y
+    g.enemies[i].wait = 0.7
+    if g.safe <= 0.0 && length(g.x - l.x, g.y - l.y) < l.r { let pain: f32 = g.enemies[i].damage(); hurt(mut g, pain, .Maw) }
+}
+
+// The Witch: five orbs circle her, then she points and they come one by one. When all are gone she sinks down, tired.
+
+@derive(Copy, Eq, Show)
+pub enum Orb {
+    /// Explodes on the marked spot where you stood.
+    Fire
+    /// Follows you for a while.
+    Seek
+    /// Hangs still for a moment, then flies straight and very fast.
+    Dart
+}
+
+pub const ORBS: u32 = 5
+pub const FIRE_TIME: f32 = 1.0
+pub const FIRE_RADIUS: f32 = 32.0
+pub const FIRE_DAMAGE: f32 = 28.0
+pub const SEEK_SPEED: f32 = 71.0
+pub const DART_SPEED: f32 = 270.0
+pub const DART_HOLD: f32 = 0.45
+pub const WEARY_TIME: f32 = 2.8
+/// How far she likes to be from you.
+priv const WITCH_GAP: f32 = 115.0
+
+/// Seconds between two orbs.
+pub fn orb_gap(wave: u32) -> f32 { std.f32.max(0.42, 0.75 - 0.07 * boss_level(wave).to_f32()) }
+
+/// Where her orb `k` is.
+pub fn Game.witch_orb(g: Game, e: Enemy, k: u32) -> (f32, f32) {
+    let a: f32 = (g.ticks % 100000).to_f32() * 0.05 + k.to_f32() * std.f32.TAU / ORBS.to_f32()
+    (e.x + std.f32.cos(a) * 28.0, e.y + std.f32.sin(a) * 28.0)
+}
+
+priv fn conjure(mut g: Game) {
+    g.boss.n = ORBS
+    // On her first visits she only knows two kinds.
+    let kinds: u64 = if boss_level(g.wave) < 2 { 2 } else { 3 }
+    for k in 0u64..5 { g.boss.orbs[k] = match roll_index(mut g, kinds) { 0 => .Fire, 1 => .Seek, _ => .Dart } }
+    g.say(CACKLE)
+}
+
+/// Lets the next orb go.
+priv fn send_orb(mut g: Game, e: Enemy) {
+    g.boss.n -= 1
+    let k: u32 = g.boss.n
+    let (x, y): (f32, f32) = g.witch_orb(e, k)
+    let d: f32 = std.f32.max(length(g.x - x, g.y - y), 0.01)
+    let (ux, uy): (f32, f32) = ((g.x - x) / d, (g.y - y) / d)
+    g.say(FAE)
+    match g.boss.orbs[k.to_u64()] {
+        .Fire => g.lobs.push(Lob { cargo: .Fire, x0: x, y0: y, x: g.x, y: g.y, r: FIRE_RADIUS, left: FIRE_TIME, full: FIRE_TIME, from: .Witch })
+        .Seek => g.balls.push(Ball { x, y, vx: ux * SEEK_SPEED, vy: uy * SEEK_SPEED, life: 3.0, r: 5.0, from: .Witch, damage: 20.0, turn: 75.0 })
+        .Dart => g.balls.push(Ball { x, y, vx: ux * DART_SPEED, vy: uy * DART_SPEED, life: 1.5, r: 3.0, from: .Witch, damage: 18.0, hold: DART_HOLD })
+    }
+}
+
+priv fn blow_up(mut g: Game, l: Lob) {
+    g.say(BOOM)
+    g.shake = std.f32.max(g.shake, 0.15)
+    burst(mut g, l.x, l.y, 16, 0xff9a3d)
+    show_ring(mut g, l.x, l.y, l.r, 0xff9a3d)
+    if g.safe <= 0.0 && length(g.x - l.x, g.y - l.y) < l.r { hurt(mut g, FIRE_DAMAGE, l.from) }
+}
+
+priv fn witch(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, speed: f32) -> (f32, f32) {
+    let done: bool = e.left <= 0.0
+    match e.stage {
+        .Roam => if e.wait <= 0.0 && d < 185.0 {
+            conjure(mut g)
+            // You never know quite when she will point.
+            let wait: f32 = 0.9 + roll(mut g) * 1.3
+            e.go(.WindUp, wait)
+        }
+        .WindUp => if done { e.go(.Strike, 0.0) }
+        .Strike => {
+            if done && g.boss.n > 0 { send_orb(mut g, e); e.left = orb_gap(g.wave) }
+            else if done { e.go(.Recover, WEARY_TIME) }
+            // She holds still to point.
+            return (0.0, 0.0)
+        }
+        .Recover => { if done { e.go(.Roam, 0.0); e.wait = 1.4 }; return (0.0, 0.0) }
+    }
+    if d > WITCH_GAP + 20.0 { return (dx * speed, dy * speed) }
+    if d < WITCH_GAP - 20.0 { return (0.0 - dx * speed, 0.0 - dy * speed) }
+    let side: f32 = std.f32.sin(e.t * 0.7)
+    (0.0 - dy * speed * side, dx * speed * side)
+}
+
 /// What a boss does this tick; see `steer`.
 pub fn steer_boss(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, speed: f32, pace: f32) -> (f32, f32) {
     match e.kind {
         .Shaman => shaman(mut g, mut e, dx, dy, d, speed)
         .Rhino => rhino(mut g, mut e, dx, dy, d, speed, pace)
         .GiantBat => giant_bat(mut g, mut e, dx, dy, d, speed, pace)
+        .Maw => { maw(mut g, mut e, dx, dy, d); (0.0, 0.0) }
+        .Witch => witch(mut g, mut e, dx, dy, d, speed)
         _ => (dx * speed, dy * speed)
     }
 }
