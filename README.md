@@ -6,12 +6,15 @@ Move with WASD or the arrow keys. You attack by yourself when something gets clo
 Before the first wave you choose a class (knight, archer, mage or rogue), each with its own weapon and
 upgrades, and then what the space bar does: dash, shockwave or slow time.
 Clear a wave to choose one of four upgrades. Every third wave you may first worsen a stat to choose two.
-Every fifth wave the Slime King comes: get off the red circle before he lands. Beating him lets you take one
-of three special upgrades. There are 30: fire, thrown knives, a force field, a second life and more. Some are
+Every fifth wave a boss comes. The Slime King is always first: get off the red circle before he lands. After him
+come a shaman orc, a rhino beetle, a giant bat, a maw plant and a witch in random order. Each has a moment when it
+is weak. Beating one lets you take one of three special upgrades. There are 31: fire, thrown knives, a force field, a second life and more. Some are
 only for your class, and some build on one you have. You may ask for three others once.
 Waves get harder through more enemies and new kinds: mites, charging boars, spitters, armored beetles, snails
 that leave puddles, orcs with hammers and ghosts. Red on the ground means move. Every enemy also gets a
 little stronger each wave.
+Enemies come in surges, mostly from one side: a horn warns you. Every 5 to 8 waves a golden champion joins in, and
+beating it gives you one of three epic upgrades on the spot.
 Armor, yours and theirs, takes its number off every hit, but a quarter always gets through. A gray number and a
 clink mean armor stopped most of it: hit harder, or use fire, poison or bleeding, which ignore armor.
 
@@ -36,11 +39,14 @@ blood check && blood lint && blood test
 | `effects.blood` | Burn, poison, lightning and bleeding |
 | `defense.blood` | Armor, healing, thorns, shield and heart rush |
 | `abilities.blood` | Dash, shockwave and slow time |
-| `boss.blood` | The Slime King |
+| `boss.blood` | What all bosses share, and the Slime King |
+| `bosses.blood` | The order of bosses, and the other five |
+| `champions.blood` | Golden champions and their prize |
 | `menu.blood` | The special, sacrifice and upgrade screens |
 | `sound.blood` | Every sound effect, synthesised in code by Blood's `audio.sfx` package |
 | `sprites.blood` | Pixel art and font, as text |
-| `render.blood` | Software renderer into a 384x216 image |
+| `boss_sprites.blood` | Pixel art of the bosses |
+| `render.blood` | Software renderer into a 384x216 image. `render_bosses.blood` draws the bosses |
 | `report.blood` | Bots that play many runs and print how far each build gets; how to run it is at its top |
 | `wasm.blood` | The functions the page calls |
 | `web/template.html` | Passes in keys, shows the pixels and plays the sounds |

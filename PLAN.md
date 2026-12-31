@@ -1,9 +1,40 @@
 # Plan: harder waves, champions, new bosses, chaos orbs
 
-Made 2026-12-31 from the second playtest. **Nothing here is built yet.** Older plans follow below; where they
-differ, this one goes first. All numbers are starting points for playtests.
+Made 2026-12-31 from the second playtest. **All nine phases are built**, but only bots have played them. The phases
+below are the plan as it was made; where the game differs, the next section is right. Older plans follow after that.
+
+## What changed while building
+
+- **Orcs** have the planned health and armor, but hit for 38 instead of 45 and cost 18 of a wave's budget instead
+  of 14. With the thicker armor, the first wave of orcs (13) ended more bot runs than any other but the king's.
+- **A new kind** takes at most 84 of a wave's budget, and comes with bats and mites besides slimes.
+- **Rhino beetle:** its charge ends far behind you, so knights and rogues couldn't reach it in 1.5 s. It is now worn
+  out for 3.2 s, or stunned for 4.5 s, and its health factor is about 0.7.
+- **Plant and witch** are weak for 2.2 s and 2.8 s.
+- **All 64 sounds are taken.** Another one needs a second number for the bits, or has to replace one.
+
+## What the bots say now
+
+480 runs with the final numbers. The middle run ends at wave 25, 200 reach wave 31 and 68 are over by wave 10.
+
+| | Slime King | Witch | Shaman | Plant | Bat | Rhino |
+|---|---|---|---|---|---|---|
+| Runs that end on its wave, of those that meet it | 9% | 3% | 6% | 3% | 1% | 0% |
+
+- **The target "no boss ends more than twice as many runs as another" is not met.** Bat and rhino hardly ever kill a
+  bot. Bots react at once to a marked lane, and people don't, so they were not made harder. Judge by playing.
+- **Boss fights are long:** about 50 s in the middle and 90 to 150 s for the slowest tenth. The king takes 27 s.
+  If they drag, lower `hp` of that boss in `ENEMIES`.
+- **Orcs still end the most runs** (69), then the king (46).
+- **Classes:** on average knights end at wave 20, archers 21, rogues 24, mages 25. Knights had the hardest time all along.
+- **Champions** are close to neutral: mean wave 22.3 with them, 21.4 without. A fight takes about 36 s.
+- **Chaos orbs** given from the start: mean wave 27.6, against 25.7 to 26.4 for the other mage specials. With lightning too
+  it is 29.3, against 27.9 for lightning alone. Strong, but no limit was needed. This was
+  72 runs per special, before the last changes to orcs and bosses.
 
 ## What was measured first
+
+Before anything was built:
 
 160 bot runs per row, in a scratch copy. Bots play worse than you, so compare the rows, not the waves.
 
