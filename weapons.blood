@@ -26,6 +26,13 @@ priv const HOMING_REACH: f32 = 80.0
 pub const ORB_RADIUS: f32 = 5.0
 /// Half the width of a blade wave.
 pub const WAVE_HALF: f32 = 24.0
+/// Chaos orbs: how long they last at the mage's first range, how fast they are compared to others, seconds between
+/// pulses, and the share of a hit each pulse does.
+pub const CHAOS_TIME: f32 = 3.5
+pub const CHAOS_PACE: f32 = 0.4
+pub const CHAOS_GAP: f32 = 0.4
+pub const CHAOS_SHARE: f32 = 0.4
+pub const CHAOS_BOLT: f32 = 0.8
 priv const KNIFE_SPEED: f32 = 330.0
 
 /// What stat `ix` starts at for a class. The table in `stats.blood` holds the knight's numbers.
@@ -54,6 +61,8 @@ pub fn choose_class(mut g: Game, i: u64) {
 
 @derive(Copy, Eq, Show)
 pub enum ShotKind { Arrow, Orb, Knife
+    /// An orb that drifts and hurts everyone close by instead of exploding.
+    Chaos
     /// The blade wave of a knight.
     Wave
     /// An explosion that is still to come.
@@ -67,13 +76,14 @@ pub struct Shot {
     pub y: f32
     pub vx: f32 = 0.0
     pub vy: f32 = 0.0
-    /// Distance it can still fly; for an echo, seconds left.
+    /// Distance it can still fly; for an echo or a chaos orb, seconds left.
     pub left: f32
     /// Share of your damage it does.
     pub power: f32 = 1.0
     /// Size of its explosion, compared to other orbs.
     pub size: f32 = 1.0
-    /// How many explosions it came out of, seconds until it can touch anyone, and seconds left of hanging still.
+    /// How many explosions it came out of, seconds until it can touch anyone, and seconds left of hanging still. For a
+    /// chaos orb the last two are the seconds until its next pulse and its next bolt.
     pub round: u32 = 0
     pub arm: f32 = 0.0
     pub hang: f32 = 0.0
@@ -407,6 +417,12 @@ priv fn shoot(mut g: Game, range: f32) {
 
 priv fn cast(mut g: Game, range: f32) {
     g.say(CAST)
+    if g.has(SP_CHAOS) {
+        let time: f32 = CHAOS_TIME * g.stat(RANGE) / start_value(.Staff, RANGE)
+        let orb = Shot { kind: .Chaos, x: g.x + g.aim_x * 8.0, y: g.y + g.aim_y * 8.0, left: time, size: 0.4, arm: 0.2, hang: CHAOS_BOLT }
+        fan(mut g, orb, whole(g.stat(ORB_COUNT)), g.stat(ORB_SPEED) * CHAOS_PACE, 0.45)
+        return
+    }
     let orb = Shot { kind: .Orb, x: g.x + g.aim_x * 8.0, y: g.y + g.aim_y * 8.0, left: range * 1.15 }
     fan(mut g, orb, whole(g.stat(ORB_COUNT)), g.stat(ORB_SPEED), 0.32)
 }
@@ -420,6 +436,7 @@ pub fn run_shots(mut g: Game) {
             .Arrow | .Knife => fly_arrow(mut g, mut s)
             .Wave => fly_wave(mut g, mut s)
             .Orb => fly_orb(mut g, mut s)
+            .Chaos => drift(mut g, mut s)
             .Echo => {
                 s.left -= DT
                 if s.left <= 0.0 { explode(mut g, s) }
@@ -576,6 +593,55 @@ priv fn fly_orb(mut g: Game, mut s: Shot) -> bool {
         chance -= 1.0
     }
     true
+}
+
+/// Moves a chaos orb one tick. It grows, goes through everyone and hurts all in reach again and again.
+priv fn drift(mut g: Game, mut s: Shot) -> bool {
+    s.x += s.vx * DT
+    s.y += s.vy * DT
+    s.size = std.f32.min(1.0, s.size + DT * 1.2)
+    let reach: f32 = g.stat(BURST_SIZE) * s.size
+    let pulse: bool = s.arm <= DT
+    s.arm = if pulse { CHAOS_GAP } else { s.arm - DT }
+    if pulse { g.say(PULSE) }
+    for i in 0..g.enemies.len() {
+        let e: Enemy = g.enemies[i]
+        let dx: f32 = s.x - e.x
+        let dy: f32 = s.y - e.y
+        let d: f32 = length(dx, dy)
+        let gap: f32 = std.f32.max(0.0, d - e.radius() - ORB_RADIUS)
+        if !g.can_hit(e) || gap > reach { continue }
+        if d > 1.0 {
+            let step: f32 = std.f32.min(d, g.stat(ORB_PULL) * e.give() * DT)
+            g.enemies[i].x += dx / d * step
+            g.enemies[i].y += dy / d * step
+        }
+        if pulse { pulse_hit(mut g, i, g.damage() * s.power * (1.0 + (g.stat(EDGE_POWER) - 1.0) * gap / reach)) }
+    }
+    if g.has(SP_LIGHTNING) {
+        s.hang -= DT
+        if s.hang <= 0.0 { s.hang += CHAOS_BOLT; strike_from(mut g, s.x, s.y) }
+    }
+    s.left -= DT
+    s.left <= 0.0
+}
+
+/// One pulse on enemy `i`. Armor counts as against one whole hit, of which the pulse is a share: taken off every small
+/// pulse it would stop nearly all. No push, or it would shove everyone out of its own reach.
+priv fn pulse_hit(mut g: Game, i: u64, base: f32) {
+    let hits: u32 = 1
+    let chance: f32 = g.stat(ECHO_CHANCE)
+    while chance > 0.0 {
+        if roll(mut g) < chance { hits += 1 }
+        chance -= 1.0
+    }
+    let armor: f32 = g.armor_of(g.enemies[i])
+    for _ in 0..hits {
+        let (damage, crit) = roll_crit(mut g, base, false)
+        if crit { g.say(CRIT) }
+        lose_health(mut g, i, past_armor(damage, armor) * CHAOS_SHARE, damage * CHAOS_SHARE, crit, .Always)
+        afflict(mut g, i, CHAOS_SHARE)
+    }
 }
 
 /// Cluster: small orbs fly out of an explosion in all directions.

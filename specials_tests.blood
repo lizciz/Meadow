@@ -402,3 +402,70 @@ test "deep roots add damage, speed and regen to it" {
     for _ in 0..60 { mend(mut g) }
     assert close_to(g.hp, 54.0)
 }
+
+/// A mage with chaos orbs, whose only orb hangs where it is, right at an enemy of `kind`.
+priv fn in_chaos(kind: Kind) -> Game {
+    let g = as_class(2, 90.0)
+    g.enemies = []
+    put_enemy(mut g, kind, 90.0, 0.0)
+    g.enemies[0].hp = 1000.0
+    g.enemies[0].stun = 100.0
+    g.owned[SP_CHAOS] = true
+    g.stats[ECHO_CHANCE] = 0.0
+    g.cooldown = 1000.0
+    g.shots = [Shot { kind: .Chaos, x: 90.0, y: 0.0, left: 100.0, arm: CHAOS_GAP, hang: CHAOS_BOLT }]
+    g
+}
+
+test "a mage with chaos orbs casts one that drifts through everyone and never explodes" {
+    let g = as_class(2, 60.0)
+    g.owned[SP_CHAOS] = true
+    g.enemies[0].hp = 1000.0
+    g.enemies[0].stun = 100.0
+    let n: u32 = 0
+    while g.shots.len() == 0 { g.tick(0); n += 1; assert n < 300 }
+    g.cooldown = 1000.0
+    assert g.shots[0].kind is .Chaos && length(g.shots[0].vx, g.shots[0].vy) < g.stat(ORB_SPEED) * 0.5
+    while g.shots.len() > 0 { g.tick(0); n += 1; assert g.booms.len() == 0 && n < 900 }
+    // It passed by and hit several times.
+    assert g.enemies[0].hp < 1000.0 - g.damage() * CHAOS_SHARE * 1.5
+}
+
+test "a chaos orb hits everyone close by every 0.4 seconds for 40%, without a push" {
+    let g = in_chaos(.Brute)
+    put_enemy(mut g, .Slime, 300.0, 0.0)
+    let shot: Shot = g.shots[0]
+    for _ in 0..122 { run_shots(mut g) }
+    assert close_to(1000.0 - g.enemies[0].hp, 5.0 * g.damage() * CHAOS_SHARE)
+    assert g.enemies[0].kx == 0.0 && g.enemies[1].hp == 20.0 && g.shots[0].x == shot.x
+}
+
+test "armor counts against a pulse as against one whole hit" {
+    let g = in_chaos(.Beetle)
+    g.stats[DAMAGE] = 20.0
+    for _ in 0..26 { run_shots(mut g) }
+    assert close_to(1000.0 - g.enemies[0].hp, (20.0 - 10.0) * CHAOS_SHARE)
+}
+
+test "with lightning, chaos orbs strike by themselves" {
+    let g = in_chaos(.Brute)
+    g.owned[SP_LIGHTNING] = true
+    g.stats[ZAP_CHANCE] = 0.0
+    g.stats[BURST_SIZE] = 1.0
+    g.enemies[0].x = 130.0
+    for _ in 0..100 { g.zaps = 0; run_shots(mut g) }
+    assert g.bolts.len() == 2 && g.enemies[0].hp < 1000.0 && g.bolts[0].x0 == 90.0
+}
+
+test "chaos orbs and explosions for orbs exclude each other" {
+    let g = as_class(2, 90.0)
+    g.wave = 20
+    assert g.may_get(SP_CHAOS) && g.may_get(SP_CLUSTER) && g.may_get(SP_SINGULARITY)
+    g.owned[SP_CHAOS] = true
+    assert !g.may_get(SP_CLUSTER) && !g.may_get(SP_SINGULARITY) && g.may_get(SP_ORBIT)
+    for other in [SP_CLUSTER, SP_SINGULARITY] {
+        g.owned = [false; 31]
+        g.owned[other] = true
+        assert !g.may_get(SP_CHAOS)
+    }
+}

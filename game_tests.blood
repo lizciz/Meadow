@@ -462,7 +462,7 @@ test "poison stacks up to its limit, a new stack starts the time over, and it we
 test "poison never spreads" {
     let g = dummy(1)
     put_enemy(mut g, .Slime, 50.0, 0.0)
-    g.owned = [true; 30]
+    g.owned = [true; 31]
     g.stats[POISON_CHANCE] = 1.0
     g.stats[ZAP_CHANCE] = 1.0
     g.stats[BURN_CHANCE] = 0.0
@@ -571,7 +571,7 @@ test "a boss gives a special first, then the usual choices" {
 
 test "with every power owned, a boss gives one more upgrade instead" {
     let g = begun(5)
-    g.owned = [true; 30]
+    g.owned = [true; 31]
     g.wave = 5
     open_menu(mut g)
     assert g.phase == .Upgrade && g.picks == 2
@@ -767,6 +767,13 @@ test "every text on the cards fits the screen and the font" {
         let short_enough: str = if STATS[i].brief.len() > 0 { STATS[i].brief.clone() } else { STATS[i].name.clone() }
         assert short_enough.len() <= 11 && readable(STATS[i].about) && readable(STATS[i].name)
     }
+    // What they say once you have chaos orbs.
+    let m = as_class(2, 90.0)
+    m.owned[SP_CHAOS] = true
+    m.owned[SP_LIGHTNING] = true
+    for i in 0..STAT_COUNT { assert text_width(m.meaning(i), 1) <= W - 8 && readable(m.meaning(i)) }
+    for i in 0..SPECIAL_COUNT { assert text_width(m.promise(i), 1) <= W - 8 && readable(m.promise(i)) }
+    assert m.promise(SP_CHAOS) != SPECIALS[SP_CHAOS].about && m.meaning(BURST_SIZE) != STATS[BURST_SIZE].about
     for i in 0..SPECIAL_COUNT {
         assert text_width(SPECIALS[i].name, 1) <= 82 && text_width(special_tag(i), 1) <= 82
         assert text_width(SPECIALS[i].about, 1) <= W - 8 && readable(SPECIALS[i].about) && readable(SPECIALS[i].name)

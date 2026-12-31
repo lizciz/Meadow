@@ -38,7 +38,8 @@ pub const SP_PUSH: u64 = 26
 pub const SP_TEAR: u64 = 27
 pub const SP_STAND: u64 = 28
 pub const SP_ROOTS: u64 = 29
-pub const SPECIAL_COUNT: u64 = 30
+pub const SP_CHAOS: u64 = 30
+pub const SPECIAL_COUNT: u64 = 31
 
 pub struct Special {
     pub name: str
@@ -50,13 +51,16 @@ pub struct Special {
     /// Specials you must own first.
     pub needs: u64 = NONE
     pub also: u64 = NONE
+    /// Specials it can't go with; that holds the other way round too.
+    pub not_with: u64 = NONE
+    pub nor: u64 = NONE
     /// Needs any one of burn, poison and lightning.
     pub needs_power: bool = false
     /// The first wave whose boss may offer it.
     pub from: u32 = 1
 }
 
-pub const SPECIALS: [Special; 30] = [
+pub const SPECIALS: [Special; 31] = [
     Special { name: "BURN", about: "FIRE LASTS LONG AND IGNORES ARMOR. IT SPREADS TO OTHERS AND STAYS WHERE THEY DIE", icon: FLAME, color: 0xff9a3d }
     Special { name: "POISON", about: "EVERY STACK OF POISON HURTS MORE. IT IGNORES ARMOR BUT WEARS OFF FAST", icon: DROP, color: 0x9be34a }
     Special { name: "LIGHTNING", about: "STRIKES AT ONCE AND JUMPS BETWEEN ENEMIES. YOUR WEAPON ADDS TO ITS DAMAGE", icon: SPARK, color: 0x8fd8ff }
@@ -87,6 +91,8 @@ pub const SPECIALS: [Special; 30] = [
     Special { name: "TEARING FIELD", about: "YOUR FIELD HURTS EVERYONE IN IT ONCE A SECOND AND MAY SPREAD WHAT YOUR HITS DO", icon: TEAR_ICON, color: 0xb9a5f5, needs: SP_FIELD }
     Special { name: "STAND GROUND", about: "GET 1 ARMOR EVERY HALF SECOND YOU STAND STILL. UP TO 10 TIMES. WALKING LOSES IT", icon: STAND_ICON, color: 0xc9b28a }
     Special { name: "DEEP ROOTS", about: "STANDING YOUR GROUND ALSO GIVES 4% DAMAGE AND ATTACK SPEED AND SOME REGEN EACH TIME", icon: ROOTS_ICON, color: 0xc9b28a, needs: SP_STAND }
+    // It has no explosions, and the other two are about nothing else.
+    Special { name: "CHAOS ORBS", about: "ORBS GROW AND DRIFT SLOWLY THROUGH EVERYONE. NO EXPLOSION BUT ALL CLOSE BY GET HURT", icon: CHAOS_ICON, color: 0x5fe0e8, class: .Staff, not_with: SP_CLUSTER, nor: SP_SINGULARITY }
 ]
 
 pub const GIFT_CARDS: u64 = 3
@@ -125,12 +131,42 @@ pub fn Game.in_play(g: Game, ix: u64) -> bool {
 /// Whether a special builds on one you own.
 pub fn is_follow_up(i: u64) -> bool { SPECIALS[i].needs != NONE || SPECIALS[i].needs_power }
 
+/// Whether specials `a` and `b` can't go together.
+pub fn clash(a: u64, b: u64) -> bool {
+    SPECIALS[a].not_with == b || SPECIALS[a].nor == b || SPECIALS[b].not_with == a || SPECIALS[b].nor == a
+}
+
+/// What special `i` would do for you.
+pub fn Game.promise(g: Game, i: u64) -> str {
+    // Lightning joins in by itself.
+    if (i == SP_CHAOS && g.has(SP_LIGHTNING)) || (i == SP_LIGHTNING && g.has(SP_CHAOS)) { return CHAOS_STORM.clone() }
+    SPECIALS[i].about.clone()
+}
+
+priv const CHAOS_STORM: str = "CHAOS ORBS DRIFT THROUGH EVERYONE AND LIGHTNING STRIKES FROM EACH OF THEM"
+
+/// What stat `ix` does for you. Chaos orbs use some in their own way.
+pub fn Game.meaning(g: Game, ix: u64) -> str {
+    if g.has(SP_CHAOS) && g.weapon is .Staff {
+        match ix {
+            RANGE => return "HOW FAR AWAY YOU CAN CAST AND HOW LONG CHAOS ORBS LAST"
+            BURST_SIZE => return "HOW FAR A CHAOS ORB REACHES"
+            EDGE_POWER => return "DAMAGE AT THE EDGE OF A CHAOS ORBS REACH. THE MIDDLE ALWAYS GETS 100"
+            ECHO_CHANCE => return "CHANCE THAT A PULSE OF A CHAOS ORB HITS TWICE. PAST 100 EVEN MORE OFTEN"
+            ORB_SPEED => return "HOW FAST AND SO HOW FAR CHAOS ORBS DRIFT"
+            _ => ()
+        }
+    }
+    STATS[ix].about.clone()
+}
+
 /// Whether a boss may offer special `i` now.
 pub fn Game.may_get(g: Game, i: u64) -> bool {
     if g.owned[i] || g.wave < SPECIALS[i].from { return false }
     if !(SPECIALS[i].class is .Always) && SPECIALS[i].class != g.weapon { return false }
     if SPECIALS[i].needs != NONE && !g.owned[SPECIALS[i].needs] { return false }
     if SPECIALS[i].also != NONE && !g.owned[SPECIALS[i].also] { return false }
+    for k in 0..SPECIAL_COUNT { if g.owned[k] && clash(i, k) { return false } }
     if SPECIALS[i].needs_power && !g.has(SP_BURN) && !g.has(SP_POISON) && !g.has(SP_LIGHTNING) { return false }
     // Patience is wasted on someone who nearly always crits.
     i != SP_PATIENCE || g.stat(CRIT_CHANCE) < 0.8

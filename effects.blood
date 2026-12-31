@@ -201,21 +201,35 @@ priv fn call_lightning(mut g: Game, i: u64) {
     let start: u64 = i
     for _ in 0..whole(g.stat(ZAP_BOLTS)) {
         if g.zaps >= MAX_ZAPS { return }
-        zap(mut g, start)
+        let (x, y): (f32, f32) = (g.x, g.y)
+        zap(mut g, start, x, y)
         start = next_target(g, i, started.view_of(), 1) ?? i
         started[start] = 1
     }
 }
 
-/// One bolt: strikes enemy `first`, then keeps jumping to the nearest one it may still hit.
-priv fn zap(mut g: Game, first: u64) {
+/// One bolt from (`x`, `y`) to the enemy closest to it, if there is one in reach.
+pub fn strike_from(mut g: Game, x: f32, y: f32) {
+    if g.zaps >= MAX_ZAPS { return }
+    let at: Option<u64> = .None
+    let best: f32 = g.stat(ZAP_RANGE)
+    for j in 0..g.enemies.len() {
+        let e: Enemy = g.enemies[j]
+        let gap: f32 = length(e.x - x, e.y - y) - e.radius()
+        if g.can_target(e) && gap < best { best = gap; at = .Some(j) }
+    }
+    if at is .Some(j) { zap(mut g, j, x, y) }
+}
+
+/// One bolt: from where it starts it strikes enemy `first`, then keeps jumping to the nearest one it may still hit.
+priv fn zap(mut g: Game, first: u64, from_x: f32, from_y: f32) {
     g.zaps += 1
     g.say(ZAP)
     let visits: Vec<u32> = Vec.filled(g.enemies.len(), 0)
     let most: u32 = whole(g.stat(ZAP_REPEATS))
     let power: f32 = g.stat(ZAP_DAMAGE) + g.damage() * g.stat(ZAP_SHARE)
-    let x: f32 = g.x
-    let y: f32 = g.y
+    let x: f32 = from_x
+    let y: f32 = from_y
     let at: u64 = first
     for _ in 0..whole(g.stat(ZAP_JUMPS)) + 1 {
         visits[at] += 1

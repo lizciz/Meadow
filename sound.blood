@@ -69,8 +69,9 @@ pub const SPEW: u64 = 59
 pub const CACKLE: u64 = 60
 pub const BURROW: u64 = 61
 pub const FAE: u64 = 62
+pub const PULSE: u64 = 63
 /// At most 64, because they travel as the bits of one number.
-pub const SOUND_COUNT: u64 = 63
+pub const SOUND_COUNT: u64 = 64
 
 @derive(Copy)
 pub struct Sound {
@@ -83,7 +84,7 @@ pub struct Sound {
     pub varied: bool = false
 }
 
-pub const SOUNDS: [Sound; 63] = [
+pub const SOUNDS: [Sound; 64] = [
     Sound { ms: 170, peak: 0.13, gap: 5, varied: true }
     Sound { ms: 130, peak: 0.26, gap: 4, varied: true }
     Sound { ms: 340, peak: 0.24, gap: 6, varied: true }
@@ -147,6 +148,7 @@ pub const SOUNDS: [Sound; 63] = [
     Sound { ms: 900, peak: 0.3, gap: 20 }
     Sound { ms: 620, peak: 0.4, gap: 6, varied: true }
     Sound { ms: 380, peak: 0.24, gap: 5, varied: true }
+    Sound { ms: 210, peak: 0.15, gap: 9, varied: true }
 ]
 
 /// Notes that a sound should play now, unless it played a moment ago.
@@ -543,6 +545,12 @@ priv fn perform(mut tr: audio.sfx.Track, ix: u64) {
             tr.glide_tone(0, 330.0, 1250.0, 620.0, 0.0, 0.0, 0.6)
             tr.chime(0, 1568.0, 300.0, 0.3, 0.0, 0.4)
             tr.sweep(0, 300.0, 3000.0, 1200.0, 1.0, 0.0, 0.0, 0.3)
+        }
+        PULSE => {
+            // A crackling hum.
+            tr.glide_tone(0, 180.0, 220.0, 330.0, 0.0, 0.0, 0.6)
+            tr.glide_tone(0, 180.0, 233.0, 311.0, 0.0, 0.0, 0.5)
+            tr.brush(ms(20.0), 110.0, 3600.0, 0.0, 0.35)
         }
         _ => ()
     }

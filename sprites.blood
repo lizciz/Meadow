@@ -749,6 +749,22 @@ pub const ROOTS_ICON: str = """
     ...n....n..
     """
 
+/// A bright core with sparks flying off.
+pub const CHAOS_ICON: str = """
+    t....p....t
+    .t...p...t.
+    ..kkkkkkk..
+    .kbbtttbbk.
+    .kbtwwwtbk.
+    ppktwwwtkpp
+    .kbtwwwtbk.
+    .kbbtttbbk.
+    ..kkkkkkk..
+    .t...p...t.
+    t....p....t
+    ...........
+    """
+
 pub const BAT_W: i32 = 16
 
 pub const BAT_UP: str = """

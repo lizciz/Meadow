@@ -105,7 +105,7 @@ pub struct Game {
     /// The ability chosen last time, as a position in `ABILITIES`.
     pub last_ability: u64 = 0
     /// Which of `SPECIALS` you have.
-    pub owned: [bool; 30] = [false; 30]
+    pub owned: [bool; 31] = [false; 31]
     /// The specials a boss offers now, and how often you can still have others instead.
     pub gifts: Vec<u64> = []
     pub gift_rolls: u32 = 0
@@ -235,7 +235,7 @@ pub struct Game {
     pub ticks: u32 = 0
     /// Sounds waiting to be played, and when each may play again (see `sound.blood`).
     pub sounds: u64 = 0
-    pub quiet_until: [u32; 63] = [0; 63]
+    pub quiet_until: [u32; 64] = [0; 64]
     pub seed: u32
     priv rng: u32
 }
