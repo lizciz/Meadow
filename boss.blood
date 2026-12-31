@@ -43,8 +43,10 @@ pub fn Boss.height(b: Boss) -> f32 {
     if b.act is .Leap { std.f32.sin((1.0 - b.left / LEAP_TIME) * std.f32.PI) } else { 0.0 }
 }
 
-/// The name over a boss's health bar.
-pub fn Kind.title(k: Kind) -> view str { match k { .King => "SLIME KING", _ => "" } }
+/// What it is called over a health bar.
+pub fn Kind.title(k: Kind) -> view str {
+    match k { .Slime => "SLIME", .Bat => "BAT", .Brute => "BRUTE", .King => "SLIME KING", .Mite => "MITE", .Boar => "BOAR", .Spitter => "SPITTER", .Snail => "SNAIL", .Orc => "ORC", .Ghost => "GHOST", .Beetle => "BEETLE" }
+}
 
 /// Where the boss is in `Game.enemies`.
 pub fn Game.boss_at(g: Game) -> Option<u64> {

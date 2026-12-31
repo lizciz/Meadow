@@ -48,7 +48,17 @@ priv fn oval(mut px: [u32], cx: i32, cy: i32, rx: i32, ry: i32, rgb: u32, a: u32
 }
 
 @derive(Copy)
-priv struct Look { w: i32, flip: bool = false, kind: Kind = .Slime, scale: i32 = 1, flat: Option<u32> = .None, class: Source = .Always }
+priv struct Look { w: i32, flip: bool = false, kind: Kind = .Slime, scale: i32 = 1, flat: Option<u32> = .None, class: Source = .Always
+    /// Whether it wears a champion's gold.
+    gold: bool = false
+}
+
+/// The color of character `c`.
+priv fn Look.color(l: Look, c: u8) -> u32 {
+    if l.flat is .Some(rgb) { return rgb }
+    if l.gold { match c { '1' => return 0x9c6a14, '2' => return 0xe6b422, '3' => return 0xfff0a8, _ => () } }
+    dress(c, l.class) ?? ink(c, l.kind)
+}
 
 /// Draws text art with its top-left corner at (`x`, `y`). `flat` paints it all in one color.
 priv fn blit(mut px: [u32], art: str, x: i32, y: i32, look: Look) {
@@ -63,7 +73,7 @@ priv fn blit(mut px: [u32], art: str, x: i32, y: i32, look: Look) {
             continue
         }
         if c != '.' {
-            let rgb: u32 = look.flat ?? ink(c, look.kind)
+            let rgb: u32 = look.color(c)
             let sx: i32 = if look.flip { look.w - 1 - col } else { col }
             rect(mut px, x + sx * look.scale, y + row * look.scale, look.scale, look.scale, rgb)
         }
@@ -83,7 +93,7 @@ priv fn blit_sized(mut px: [u32], art: str, x: i32, y: i32, size: f32, look: Loo
         for i in 0..dw {
             let col: u64 = std.num.min(stride - 2, ((i.to_f32() + 0.5) / size).to_u64())
             let c: u8 = bytes[row * stride + (if look.flip { stride - 2 - col } else { col })]
-            if c != '.' { put(mut px, x + i, y + j, look.flat ?? dress(c, look.class) ?? ink(c, look.kind)) }
+            if c != '.' { put(mut px, x + i, y + j, look.color(c)) }
         }
     }
 }
@@ -388,13 +398,13 @@ priv fn draw_warning(mut px: [u32], x: i32, y: i32, r: f32, done: f32) {
 /// What an enemy's attack is about to do, drawn on the ground.
 priv fn draw_threat(mut px: [u32], e: Enemy, cam: Cam) {
     if !(e.stage is .WindUp) { return }
-    if e.kind is .Orc { draw_warning(mut px, cam.sx(e.to_x), cam.sy(e.to_y), ORC_RADIUS, 1.0 - e.left / ORC_WARN) }
+    if e.kind is .Orc { draw_warning(mut px, cam.sx(e.to_x), cam.sy(e.to_y), e.hammer_radius(), 1.0 - e.left / e.hammer_warn()) }
     if e.kind is .Boar {
         let done: f32 = 1.0 - e.left / BOAR_WARN
-        for k in 0i32..(BOAR_RUN / 4.0).to_i32() {
+        for k in 0i32..(e.run_length() / 4.0).to_i32() {
             let r: f32 = 12.0 + k.to_f32() * 4.0
-            let a: u32 = if r / BOAR_RUN < done { 220 } else { 90 }
-            for side in [-7.0f32, 7.0f32] {
+            let a: u32 = if r / e.run_length() < done { 220 } else { 90 }
+            for side in [-7.0f32 * e.size, 7.0f32 * e.size] {
                 let x: i32 = cam.sx(e.x + e.to_x * r - e.to_y * side)
                 let y: i32 = cam.sy(e.y + e.to_y * r + e.to_x * side)
                 blend(mut px, x, y, 0xff4d5e, a)
@@ -443,51 +453,71 @@ priv fn draw_ball(mut px: [u32], b: Ball, cam: Cam, ticks: u32) {
     oval(mut px, x - 1, y - 7, 2, 2, 0xfff3a0, 256)
 }
 
+/// Draws text art of enemy `e`, who stands at (`x`, `y`): with its corner `dx` and `dy` away, as far as it is big.
+priv fn stamp(mut px: [u32], e: Enemy, x: i32, y: i32, art: str, dx: i32, dy: i32, look: Look) {
+    if e.size == 1.0 { blit(mut px, art, x + dx, y + dy, look); return }
+    blit_sized(mut px, art, x + (dx.to_f32() * e.size).to_i32(), y + (dy.to_f32() * e.size).to_i32(), e.size * look.scale.to_f32(), look)
+}
+
+/// Light around a champion's feet, and glints rising from it.
+priv fn draw_glory(mut px: [u32], e: Enemy, x: i32, y: i32) {
+    let r: i32 = e.radius().to_i32()
+    let beat: i32 = (std.f32.sin(e.t * 4.0) * 2.0).to_i32()
+    oval(mut px, x, y, r + 9 + beat, r / 2 + 6 + beat, 0xffd45e, 60)
+    oval(mut px, x, y, r + 4, r / 2 + 3, 0xfff0a8, 80)
+    for k in 0i32..5 {
+        let h: i32 = (hash2(k, 8, 51) & 1023).to_i32()
+        let up: i32 = ((e.t * 22.0).to_i32() + h) % 34
+        rect(mut px, x - r + h % (2 * r), y - up, 1, 2, 0xfff0a8)
+    }
+}
+
 priv fn draw_enemy(mut px: [u32], e: Enemy, x: i32, y: i32, flip: bool) {
     let flat: Option<u32> = if e.flash > 0.0 { .Some(0xffffff) } else { .None }
+    let gold: bool = e.champion
     match e.kind {
         .Bat => {
             let bob: i32 = (std.f32.sin(e.t * 9.0) * 2.0).to_i32()
             let art: str = if (e.t * 8.0).to_i32() % 2 == 0 { BAT_UP } else { BAT_DOWN }
-            blit(mut px, art, x - 8, y - 19 + bob, Look { w: BAT_W, kind: e.kind, flat })
+            stamp(mut px, e, x, y, art, -8, -19 + bob, Look { w: BAT_W, kind: e.kind, gold, flat })
         }
-        .Mite => blit(mut px, MITE, x - 3, y - 5 - (e.t * 16.0).to_i32() % 2, Look { w: MITE_W, kind: e.kind, flat })
+        .Mite => stamp(mut px, e, x, y, MITE, -3, -5 - (e.t * 16.0).to_i32() % 2, Look { w: MITE_W, kind: e.kind, gold, flat })
         .Boar => {
             // Shaking before the charge, hooves drumming during it.
             let shake: i32 = if e.stage is .WindUp { (e.left * 40.0).to_i32() % 2 * 2 - 1 } else { 0 }
             let bob: i32 = if e.stage is .Recover { 0 } else { (e.t * (if e.stage is .Strike { 22.0 } else { 8.0 })).to_i32() % 2 }
             let left: bool = if e.stage is .WindUp | .Strike { e.to_x < 0.0 } else { flip }
-            blit(mut px, BOAR, x - 10 + shake, y - 12 - bob, Look { w: BOAR_W, kind: e.kind, flat, flip: left })
+            stamp(mut px, e, x, y, BOAR, -10 + shake, -12 - bob, Look { w: BOAR_W, kind: e.kind, gold, flat, flip: left })
         }
         .Spitter => {
             let full: bool = e.stage is .WindUp
             let bob: i32 = if full { 0 } else { (e.t * 5.0).to_i32() % 2 }
-            blit(mut px, if full { SPITTER_FULL } else { SPITTER }, x - 8, y - 13 - bob, Look { w: SPITTER_W, kind: e.kind, flat })
+            stamp(mut px, e, x, y, if full { SPITTER_FULL } else { SPITTER }, -8, -13 - bob, Look { w: SPITTER_W, kind: e.kind, gold, flat })
         }
-        .Snail => blit(mut px, SNAIL, x - 9 + (e.t * 2.0).to_i32() % 2, y - 12, Look { w: SNAIL_W, kind: e.kind, flat, flip })
+        .Snail => stamp(mut px, e, x, y, SNAIL, -9 + (e.t * 2.0).to_i32() % 2, -12, Look { w: SNAIL_W, kind: e.kind, gold, flat, flip })
         .Orc => {
             let up: bool = e.stage is .WindUp
             let bob: i32 = if e.stage is .Roam { (e.t * 4.0).to_i32() % 2 } else { 0 }
-            blit(mut px, ORC, x - 10, y - 18 - bob, Look { w: ORC_W, kind: e.kind, flat })
-            let look = Look { w: MAUL_W, kind: e.kind, flat }
-            if up { blit(mut px, MAUL, x - 5 + (e.left * 30.0).to_i32() % 2, y - 32, look) }
-            else if !(e.stage is .Recover) { blit(mut px, MAUL, x + (if flip { -16 } else { 7 }), y - 19 - bob, look) }
-            else { blit(mut px, MAUL, x + (if flip { -18 } else { 9 }), y - 9, look) }
+            stamp(mut px, e, x, y, ORC, -10, -18 - bob, Look { w: ORC_W, kind: e.kind, gold, flat })
+            let look = Look { w: MAUL_W, kind: e.kind, gold, flat }
+            if up { stamp(mut px, e, x, y, MAUL, -5 + (e.left * 30.0).to_i32() % 2, -32, look) }
+            else if !(e.stage is .Recover) { stamp(mut px, e, x, y, MAUL, (if flip { -16 } else { 7 }), -19 - bob, look) }
+            else { stamp(mut px, e, x, y, MAUL, (if flip { -18 } else { 9 }), -9, look) }
         }
-        .Beetle => blit(mut px, BEETLE, x - 8, y - 9 - (e.t * 7.0).to_i32() % 2, Look { w: BEETLE_W, kind: e.kind, flat, flip })
+        .Beetle => stamp(mut px, e, x, y, BEETLE, -8, -9 - (e.t * 7.0).to_i32() % 2, Look { w: BEETLE_W, kind: e.kind, gold, flat, flip })
         .Ghost => {
             let bob: i32 = (std.f32.sin(e.t * 4.0) * 2.0).to_i32()
-            blit_faint(mut px, GHOST, x - 7, y - 19 + bob, Look { w: GHOST_W, kind: e.kind, flat, flip }, if e.flash > 0.0 { 256 } else { ghost_look(e) })
+            blit_faint(mut px, GHOST, x - 7, y - 19 + bob, Look { w: GHOST_W, kind: e.kind, gold, flat, flip }, if e.flash > 0.0 { 256 } else { ghost_look(e) })
         }
         _ => {
             let s: i32 = if e.kind is .Brute { 2 } else { 1 }
             let up: f32 = hop(e)
             let lift: i32 = (up * 6.0).to_i32() * s
-            let look = Look { w: SLIME_W, kind: e.kind, scale: s, flat }
+            let look = Look { w: SLIME_W, kind: e.kind, gold, scale: s, flat }
             if up > 0.0 {
-                blit(mut px, SLIME_TALL, x - 7 * s, y - 9 * s - lift, look)
+                stamp(mut px, e, x, y, SLIME_TALL, -7 * s, -9 * s - lift, look)
             } else {
-                blit(mut px, SLIME_FLAT, x - 7 * s, y - 7 * s, look)
+                stamp(mut px, e, x, y, SLIME_FLAT, -7 * s, -7 * s, look)
             }
         }
     }
@@ -893,6 +923,8 @@ pub fn draw(g: Game, mut px: [u32]) {
         let x: i32 = cam.sx(e.x)
         let y: i32 = cam.sy(e.y)
         let r: i32 = match e.kind { .King => 19, .Brute => 13, .Mite => 3, .Boar | .Snail => 9, .Orc => 11, .Spitter | .Beetle => 8, _ => 6 }
+        let r: i32 = (r.to_f32() * e.size).to_i32()
+        if e.champion { draw_glory(mut px, e, x, y) }
         if !e.hidden() { oval(mut px, x, y, r, r / 2, 0x10261f, 90) }
         items.push(Item { depth: y, x, y, what: .Enemy(at) })
     }
@@ -1015,14 +1047,15 @@ priv fn hud(mut px: [u32], g: Game) {
     text(mut px, if g.most_charges() > 1 { "SPACE ${g.charges}" } else { "SPACE" }, 28, 199, 1, if g.charges > 0 { 0xffffff } else { 0x7d8794 })
     // Blocks ready, beside the health they protect.
     if g.has(SP_SHIELD) { text(mut px, "+${g.shields}", 103, 10, 1, if g.shields > 0 { 0xb4f5e8 } else { 0x7d8794 }) }
-    if g.boss_at() is .Some(k) {
-        let b: Breed = g.enemies[k].kind.breed()
-        let part: f32 = std.f32.clamp(g.enemies[k].hp / g.full_hp(g.enemies[k]), 0.0, 1.0)
+    let great: Option<u64> = if g.boss_at() is .Some(k) { .Some(k) } else { g.champion_alive() }
+    if great is .Some(k) {
+        let e: Enemy = g.enemies[k]
+        let part: f32 = std.f32.clamp(e.hp / g.full_hp(e), 0.0, 1.0)
         rect(mut px, 91, 202, 202, 9, 0x231f36)
         rect(mut px, 92, 203, 200, 7, 0x24344f)
-        rect(mut px, 92, 203, (200.0 * part).to_i32(), 7, b.color)
+        rect(mut px, 92, 203, (200.0 * part).to_i32(), 7, if e.champion { 0xe6b422 } else { e.kind.breed().color })
         rect(mut px, 92, 203, (200.0 * part).to_i32(), 2, 0xffffff)
-        text_mid(mut px, g.enemies[k].kind.title(), 194, 1, 0xffffff)
+        text_mid(mut px, if e.champion { "GOLDEN ${e.kind.title()}" } else { e.kind.title().to_owned() }, 194, 1, 0xffffff)
     }
     let left: u64 = g.to_come().to_u64() + g.enemies.len()
     if g.phase is .Fight { text_mid(mut px, "$left LEFT", 21, 1, 0xf4e3a1) }
@@ -1217,8 +1250,8 @@ priv fn draw_offers(mut px: [u32], g: Game) {
         text_mid(mut px, "MAKE A SACRIFICE", 8, 2, BAD)
         text_mid(mut px, "WORSEN ONE STAT TO CHOOSE ONE MORE UPGRADE", 24, 1, 0xffffff)
     } else {
-        text_mid(mut px, "CHOOSE AN UPGRADE", 8, 2, 0xffffff)
-        text_mid(mut px, if g.picks > 1 { "YOU HAVE ${g.picks} PICKS" } else { "WAVE ${g.wave} CLEARED" }, 24, 1, 0xf4e3a1)
+        text_mid(mut px, if g.phase is .Prize { "CHAMPION BEATEN" } else { "CHOOSE AN UPGRADE" }, 8, 2, if g.phase is .Prize { 0xffd45e } else { 0xffffff })
+        text_mid(mut px, if g.phase is .Prize { "TAKE AN EPIC UPGRADE. THE FIGHT GOES ON AFTERWARDS" } else if g.picks > 1 { "YOU HAVE ${g.picks} PICKS" } else { "WAVE ${g.wave} CLEARED" }, 24, 1, 0xf4e3a1)
     }
     let n: u64 = g.offers.len()
     for i in 0..n { draw_card(mut px, g.offers[i], card_box(i, n), i == g.cursor) }

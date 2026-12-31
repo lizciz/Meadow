@@ -60,8 +60,9 @@ pub const SHRIEK: u64 = 50
 pub const THWACK: u64 = 51
 pub const CLINK: u64 = 52
 pub const HORN: u64 = 53
+pub const CHAMPION: u64 = 54
 /// At most 64, because they travel as the bits of one number.
-pub const SOUND_COUNT: u64 = 54
+pub const SOUND_COUNT: u64 = 55
 
 @derive(Copy)
 pub struct Sound {
@@ -74,7 +75,7 @@ pub struct Sound {
     pub varied: bool = false
 }
 
-pub const SOUNDS: [Sound; 54] = [
+pub const SOUNDS: [Sound; 55] = [
     Sound { ms: 170, peak: 0.13, gap: 5, varied: true }
     Sound { ms: 130, peak: 0.26, gap: 4, varied: true }
     Sound { ms: 340, peak: 0.24, gap: 6, varied: true }
@@ -129,6 +130,7 @@ pub const SOUNDS: [Sound; 54] = [
     Sound { ms: 360, peak: 0.34, gap: 6, varied: true }
     Sound { ms: 130, peak: 0.15, gap: 6, varied: true }
     Sound { ms: 1000, peak: 0.42 }
+    Sound { ms: 1100, peak: 0.5 }
 ]
 
 /// Notes that a sound should play now, unless it played a moment ago.
@@ -469,6 +471,13 @@ priv fn perform(mut tr: audio.sfx.Track, ix: u64) {
                 tr.glide_tone(ms(330.0), 660.0, f * 1.46, f * 1.5, 0.0, 0.0, gain)
             }
             tr.sweep(ms(300.0), 650.0, 500.0, 1300.0, 1.2, 0.0, 0.0, 0.25)
+        }
+        CHAMPION => {
+            // A gong, and two bright notes over it.
+            tr.sub_lock(0, 160.0, 55.0, 700.0, 1.0)
+            tr.strike(0, .Metal, 220.0, 900.0, 0.8, 0.0, 0.8)
+            tr.chime(ms(120.0), D5, 700.0, 0.4, 0.0, 0.5)
+            tr.chime(ms(260.0), A5, 800.0, 0.4, 0.0, 0.5)
         }
         _ => ()
     }

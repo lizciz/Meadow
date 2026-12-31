@@ -144,7 +144,7 @@ priv fn ignite(mut g: Game, i: u64) {
         g.enemies[i].spread_in = SPREAD_EVERY
         g.say(SIZZLE)
         if g.has(SP_PANIC) && !g.enemies[i].is_boss() && roll(mut g) < 0.4 {
-            g.enemies[i].fear = FEAR_TIME
+            g.enemies[i].fear = if g.enemies[i].champion { FEAR_TIME / 2.0 } else { FEAR_TIME }
             g.say(SHRIEK)
         }
     }
@@ -273,8 +273,8 @@ pub fn suffer(mut g: Game) {
             if bite { e.bleed_in = 1.0 }
             e.bleed -= DT
             g.enemies[i] = e
-            // Boss health is meant to last, so a boss bleeds a quarter as much.
-            let share: f32 = if e.is_boss() { BLEED_SHARE / 4.0 } else { BLEED_SHARE }
+            // Their health is meant to last, so a boss bleeds a quarter as much and a champion half.
+            let share: f32 = if e.is_boss() { BLEED_SHARE / 4.0 } else if e.champion { BLEED_SHARE / 2.0 } else { BLEED_SHARE }
             if bite { wound(mut g, i, g.full_hp(e) * share, false, .Bleed) }
         } else { g.enemies[i] = e }
     }

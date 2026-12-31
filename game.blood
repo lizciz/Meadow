@@ -85,6 +85,8 @@ pub enum Phase {
     /// Optional: make one stat worse to choose two upgrades.
     Sacrifice
     Upgrade
+    /// A champion fell in the middle of a wave: choose an epic upgrade, then fight on.
+    Prize
     Over
 }
 
@@ -200,6 +202,12 @@ pub struct Game {
     pub surging: bool = false
     pub surge_side: Side = .Left
     pub surge_t: f32 = 0.0
+    /// The champion still to come in this wave, how few must be left to come before it does, and the next wave with one.
+    pub champion: Option<Kind> = .None
+    pub champion_at: u32 = 0
+    pub next_champion: u32 = 1000
+    /// Seconds until the reward for a champion.
+    pub prize_in: f32 = 0.0
     /// Seconds since the current phase began.
     pub phase_t: f32 = 0.0
     pub time: f32 = 0.0
@@ -220,7 +228,7 @@ pub struct Game {
     pub ticks: u32 = 0
     /// Sounds waiting to be played, and when each may play again (see `sound.blood`).
     pub sounds: u64 = 0
-    pub quiet_until: [u32; 54] = [0; 54]
+    pub quiet_until: [u32; 55] = [0; 55]
     pub seed: u32
     priv rng: u32
 }
@@ -232,6 +240,8 @@ priv fn fresh(seed: u32, rng: u32, best: u32) -> Game {
     let stats: [f32; 86] = [0.0; 86]
     for i in 0..STAT_COUNT { stats[i] = STATS[i].base }
     let g = Game { stats, hp: stats[MAX_HEALTH], rerolls: START_REROLLS, best, seed, rng }
+    let first: u32 = champion_wave(mut g, FIRST_CHAMPION)
+    g.next_champion = first
     plan_wave(mut g)
     g
 }
@@ -240,7 +250,7 @@ pub fn Game.stat(g: Game, ix: u64) -> f32 { g.stats[ix] }
 
 pub fn Game.is_over(g: Game) -> bool { g.phase is .Over }
 
-pub fn Game.in_menu(g: Game) -> bool { g.phase is .Class | .Start | .Gift | .Sacrifice | .Upgrade }
+pub fn Game.in_menu(g: Game) -> bool { g.phase is .Class | .Start | .Gift | .Sacrifice | .Upgrade | .Prize }
 
 pub fn length(x: f32, y: f32) -> f32 { std.f32.sqrt(x * x + y * y) }
 
@@ -335,9 +345,9 @@ pub fn Game.tick(mut g: Game, keys: u32) {
     g.phase_t += DT
     g.ticks += 1
     match g.phase {
-        .Class | .Start | .Gift | .Sacrifice | .Upgrade => {
+        .Class | .Start | .Gift | .Sacrifice | .Upgrade | .Prize => {
             // A short pause first, so a key you were already mashing can't choose for you.
-            if g.phase_t > 0.35 { menu_input(mut g, pressed) }
+            if g.phase_t > (if g.phase is .Prize { PRIZE_DEAF } else { 0.35 }) { menu_input(mut g, pressed) }
             return
         }
         .Over => {
@@ -374,7 +384,7 @@ pub fn Game.tick(mut g: Game, keys: u32) {
             if g.phase is .Fight { prick(mut g); mend(mut g) }
             if g.phase is .Fight { gather(mut g) }
             if g.phase is .Fight && g.coming.len() == 0 && g.enemies.len() == 0
-                && (g.boss.came || !is_boss_wave(g.wave)) {
+                && g.champion is .None && g.prize_in <= 0.0 && (g.boss.came || !is_boss_wave(g.wave)) {
                 enter(mut g, .Clear)
                 g.balls = []
                 g.puddles = []
@@ -382,6 +392,7 @@ pub fn Game.tick(mut g: Game, keys: u32) {
                 let heal: f32 = g.stat(MAX_HEALTH) * WAVE_HEAL
                 g.heal(heal)
             }
+            if g.phase is .Fight { run_prize(mut g) }
         }
         .Clear => {
             move_player(mut g, keys)
@@ -482,12 +493,12 @@ pub fn lose_health(mut g: Game, i: u64, much: f32, power: f32, crit: bool, sourc
     let amount: f32 = much
     let blocked: bool = much < power * CLINK_BELOW
     if blocked { g.say(CLINK) }
-    if g.has(SP_EXECUTE) && e.is_boss() && e.hp < g.full_hp(e) * EXECUTE_BELOW { amount = amount * 2.0 }
+    if g.has(SP_EXECUTE) && e.is_great() && e.hp < g.full_hp(e) * EXECUTE_BELOW { amount = amount * 2.0 }
     amount = std.f32.min(amount, MOST_DAMAGE)
     g.dealt[source.ix()] += std.f32.clamp(e.hp, 0.0, amount)
     g.wasted += std.f32.max(0.0, amount - std.f32.max(0.0, e.hp))
     e.hp -= amount
-    if g.has(SP_EXECUTE) && !e.is_boss() && e.hp > 0.0 && e.hp < g.full_hp(e) * EXECUTE_BELOW {
+    if g.has(SP_EXECUTE) && !e.is_great() && e.hp > 0.0 && e.hp < g.full_hp(e) * EXECUTE_BELOW {
         e.hp = 0.0
         g.say(EXECUTE)
     }
@@ -523,11 +534,12 @@ priv fn boss_falls(mut g: Game, e: Enemy) {
 }
 
 priv fn slain(mut g: Game, e: Enemy) {
-    g.score += e.kind.points()
+    g.score += e.kind.points() * (if e.champion { 10 } else { 1 })
     if g.score > g.best { g.best = g.score }
     if e.is_boss() { boss_falls(mut g, e); return }
+    if e.champion { champion_falls(mut g, e) }
     let b: Breed = e.kind.breed()
-    let big: bool = b.radius > 10.0
+    let big: bool = e.radius() > 10.0
     burst(mut g, e.x, e.y, if big { 26 } else if e.kind is .Mite { 5 } else { 10 }, b.color)
     g.say(if big { BIG_KILL } else { KILL })
     // The big ones are worth the trouble.

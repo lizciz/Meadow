@@ -101,6 +101,8 @@ pub struct Enemy {
     pub full: f32 = 0.0
     /// How big it is, compared to others of its kind.
     pub size: f32 = 1.0
+    /// A golden giant; see `champions.blood`.
+    pub champion: bool = false
     /// Seconds left of the white hit flash.
     pub flash: f32 = 0.0
     /// Animation clock.
@@ -189,14 +191,27 @@ pub fn Enemy.is_boss(e: Enemy) -> bool { e.kind.is_boss() }
 
 pub fn Enemy.radius(e: Enemy) -> f32 { e.kind.radius() * e.size }
 
-pub fn Enemy.give(e: Enemy) -> f32 { e.kind.breed().give }
+pub fn Enemy.give(e: Enemy) -> f32 { e.kind.breed().give * (if e.champion { 0.4 } else { 1.0 }) }
 
-pub fn Enemy.damage(e: Enemy) -> f32 { e.kind.damage() }
+/// How much harder it hits than others of its kind.
+pub fn Enemy.might(e: Enemy) -> f32 { if e.champion { CHAMPION_MIGHT } else { 1.0 } }
 
-/// Makes enemy `i` stand still for a while. Bosses never do.
+pub fn Enemy.damage(e: Enemy) -> f32 { e.kind.damage() * e.might() }
+
+/// Whether it is too strong to be finished off, held back or drained like the rest.
+pub fn Enemy.is_great(e: Enemy) -> bool { e.is_boss() || e.champion }
+
+/// How far around the marked spot an orc's hammer hits, and how long he holds it up first.
+pub fn Enemy.hammer_radius(e: Enemy) -> f32 { ORC_RADIUS * (if e.champion { 1.25 } else { 1.0 }) }
+pub fn Enemy.hammer_warn(e: Enemy) -> f32 { ORC_WARN * (if e.champion { 1.2 } else { 1.0 }) }
+
+/// How far a boar charges.
+pub fn Enemy.run_length(e: Enemy) -> f32 { BOAR_RUN * (if e.champion { 1.4 } else { 1.0 }) }
+
+/// Makes enemy `i` stand still for a while; a champion for half as long, a boss never.
 pub fn stagger(mut g: Game, i: u64, time: f32) {
     if g.enemies[i].is_boss() { return }
-    g.enemies[i].stun = std.f32.max(g.enemies[i].stun, time)
+    g.enemies[i].stun = std.f32.max(g.enemies[i].stun, if g.enemies[i].champion { time / 2.0 } else { time })
 }
 
 pub fn Kind.points(k: Kind) -> u32 { k.breed().points }
@@ -230,7 +245,7 @@ pub fn Game.can_target(g: Game, e: Enemy) -> bool { g.can_hit(e) && !e.hidden() 
 pub fn Game.full_hp(g: Game, e: Enemy) -> f32 { if e.full > 0.0 { e.full } else { hp_in(e.kind, g.wave) } }
 
 /// What `e` takes off every hit now.
-pub fn Game.armor_of(g: Game, e: Enemy) -> f32 { e.kind.breed().armor * (1.0 + HARDER * e.kind.waves_since(g.wave)) }
+pub fn Game.armor_of(g: Game, e: Enemy) -> f32 { e.kind.breed().armor * e.might() * (1.0 + HARDER * e.kind.waves_since(g.wave)) }
 
 // How waves get harder: a bigger budget, spent faster, on tougher kinds. Each enemy also gets a little
 // stronger every wave, always by the same amount, just as your upgrades add the same each time. If one
@@ -323,6 +338,7 @@ pub fn plan_wave(mut g: Game) {
         g.coming[j] = b
     }
     plan_surges(mut g)
+    plan_champion(mut g)
 }
 
 /// Surges in a wave: none at first, so you can find your feet, and none beside a boss.
@@ -407,6 +423,7 @@ pub fn Game.wait_after(g: Game, b: Batch) -> f32 {
 pub fn spawn(mut g: Game) {
     g.surge_t = std.f32.max(0.0, g.surge_t - DT)
     if is_boss_wave(g.wave) && !g.boss.came && g.phase_t > 0.8 { bring_boss(mut g) }
+    bring_champion(mut g)
     g.spawn_in -= DT
     if g.spawn_in > 0.0 { return }
     let .Some(at) = next_batch(g) else { return }
@@ -452,7 +469,7 @@ priv fn Enemy.go(mut e: Enemy, stage: Stage, left: f32) {
 /// `d` away.
 priv fn steer(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, pace: f32) -> (f32, f32) {
     if pace <= 0.0 { return (0.0, 0.0) }
-    let speed: f32 = e.kind.speed() * pace * gait(e)
+    let speed: f32 = e.kind.speed() * (if e.champion { CHAMPION_PACE } else { 1.0 }) * pace * gait(e)
     e.wait = std.f32.max(0.0, e.wait - DT * pace)
     e.left = std.f32.max(0.0, e.left - DT * pace)
     let done: bool = e.left <= 0.0
@@ -473,7 +490,7 @@ priv fn steer(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, pace: f32) ->
                 }
                 (dx * speed, dy * speed)
             }
-            .WindUp => { if done { e.go(.Strike, BOAR_RUN / BOAR_SPEED) }; (0.0, 0.0) }
+            .WindUp => { if done { e.go(.Strike, e.run_length() / BOAR_SPEED) }; (0.0, 0.0) }
             .Strike => { if done { e.go(.Recover, 1.0) }; (e.to_x * BOAR_SPEED * pace, e.to_y * BOAR_SPEED * pace) }
             .Recover => { if done { e.go(.Roam, 0.0); e.wait = 1.5 }; (0.0, 0.0) }
         }
@@ -481,17 +498,17 @@ priv fn steer(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, pace: f32) ->
         .Snail => {
             if e.wait <= 0.0 {
                 e.wait = 1.5
-                spill(mut g, e.x, e.y, PUDDLE_RADIUS, PUDDLE_TIME, .Snail)
+                spill(mut g, e.x, e.y, PUDDLE_RADIUS * e.size, PUDDLE_TIME, .Snail)
             }
             (dx * speed, dy * speed)
         }
         .Orc => match e.stage {
             .Roam => {
-                if e.wait <= 0.0 && d < 52.0 {
-                    let far: f32 = std.f32.min(d, 40.0)
+                if e.wait <= 0.0 && d < e.radius() + 38.0 {
+                    let far: f32 = std.f32.min(d, e.radius() + 26.0)
                     e.to_x = e.x + dx * far
                     e.to_y = e.y + dy * far
-                    e.go(.WindUp, ORC_WARN)
+                    e.go(.WindUp, e.hammer_warn())
                     g.say(GRUNT)
                 }
                 (dx * speed, dy * speed)
@@ -522,7 +539,14 @@ priv fn spitter(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, speed: f32)
     if e.stage is .WindUp {
         if e.left <= 0.0 {
             g.say(SPIT)
-            g.balls.push(Ball { x: e.x + dx * 8.0, y: e.y + dy * 8.0, vx: dx * BALL_SPEED, vy: dy * BALL_SPEED, life: 6.0 })
+            // A champion spits three at once.
+            let n: u32 = if e.champion { 3 } else { 1 }
+            for k in 0..n {
+                let turn: f32 = (k.to_f32() - (n - 1).to_f32() / 2.0) * 0.35
+                let vx: f32 = dx * std.f32.cos(turn) - dy * std.f32.sin(turn)
+                let vy: f32 = dx * std.f32.sin(turn) + dy * std.f32.cos(turn)
+                g.balls.push(Ball { x: e.x + vx * 8.0, y: e.y + vy * 8.0, vx: vx * BALL_SPEED, vy: vy * BALL_SPEED, life: 6.0, damage: e.damage() })
+            }
             e.go(.Roam, 0.0)
             e.wait = SPIT_EVERY
         }
@@ -541,7 +565,7 @@ priv fn hammer(mut g: Game, e: Enemy) {
     g.say(HAMMER)
     g.shake = std.f32.max(g.shake, 0.2)
     burst(mut g, e.to_x, e.to_y, 14, 0xc9b28a)
-    if g.safe <= 0.0 && length(g.x - e.to_x, g.y - e.to_y) < ORC_RADIUS { hurt(mut g, e.damage(), e.kind) }
+    if g.safe <= 0.0 && length(g.x - e.to_x, g.y - e.to_y) < e.hammer_radius() { hurt(mut g, e.damage(), e.kind) }
 }
 
 pub fn move_enemies(mut g: Game) {
@@ -574,7 +598,7 @@ pub fn move_enemies(mut g: Game) {
         e.ky = e.ky * 0.86
         // Shoulder other enemies aside so they form a crowd and not a stack.
         let r: f32 = e.radius()
-        if !charging && !e.is_boss() {
+        if !charging && !e.is_great() {
             for j in 0..n {
                 if j == i { continue }
                 let o: Enemy = g.enemies[j]

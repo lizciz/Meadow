@@ -1,0 +1,89 @@
+/// Champions: now and then one enemy of a wave comes as a golden giant. Beating it stops the game at once for
+/// an epic upgrade.
+namespace meadow
+
+/// Waves between two champions: at least this many, and up to `CHAMPION_MORE` more.
+pub const CHAMPION_GAP: u32 = 5
+pub const CHAMPION_MORE: u32 = 3
+/// The first wave that can have one.
+pub const FIRST_CHAMPION: u32 = 4
+pub const CHAMPION_SIZE: f32 = 1.7
+/// How much harder than others of its kind it hits, how much more armor it has, and how fast it walks.
+pub const CHAMPION_MIGHT: f32 = 1.5
+pub const CHAMPION_PACE: f32 = 0.85
+/// Seconds between its fall and the reward, so you see it fall.
+pub const PRIZE_WAIT: f32 = 0.4
+/// Seconds before the reward listens to keys, as you were busy mashing them, and of safety afterwards.
+pub const PRIZE_DEAF: f32 = 0.6
+pub const PRIZE_SAFE: f32 = 1.0
+pub const PRIZE_CARDS: u64 = 3
+
+/// Health of a champion. The part that only depends on the wave makes even a slime worth the name.
+pub fn champion_health(kind: Kind, wave: u32) -> f32 { hp_in(kind, wave) * 2.0 + 30.0 * wave.to_f32() }
+
+/// A wave from `from` on, at random, that is no boss wave.
+pub fn champion_wave(mut g: Game, from: u32) -> u32 {
+    let wave: u32 = from + roll_index(mut g, (CHAMPION_MORE + 1).to_u64()).to_u32()
+    if is_boss_wave(wave) { wave + 1 } else { wave }
+}
+
+/// Mites come in crowds and ghosts can't be seen, so neither makes a good champion.
+pub fn Kind.may_be_champion(k: Kind) -> bool { !k.is_boss() && !(k is .Mite | .Ghost) }
+
+/// Decides whether this wave has a champion, of a kind you have met before.
+pub fn plan_champion(mut g: Game) {
+    g.champion = .None
+    if g.wave < g.next_champion || is_boss_wave(g.wave) { return }
+    let next: u32 = champion_wave(mut g, g.wave + CHAMPION_GAP)
+    g.next_champion = next
+    let known: Vec<Kind> = []
+    for k in KINDS { if k.may_be_champion() && k.breed().from < g.wave { known.push(k) } }
+    if known.len() == 0 { known.push(.Slime) }
+    g.champion = .Some(known[roll_index(mut g, known.len())])
+    // It comes in the middle of the wave.
+    g.champion_at = g.to_come() / 2
+}
+
+/// Brings the champion once half the wave has come.
+pub fn bring_champion(mut g: Game) {
+    let .Some(kind) = g.champion else { return }
+    if g.to_come() > g.champion_at { return }
+    g.champion = .None
+    let side: Side = if g.surging { g.surge_side } else { edge_side(mut g) }
+    let (x, y) = edge_at(mut g, side)
+    let hp: f32 = champion_health(kind, g.wave)
+    g.enemies.push(Enemy { kind, x, y, hp, full: hp, size: CHAMPION_SIZE, champion: true, wait: 1.0 })
+    g.surge_side = side
+    g.surge_t = SURGE_SHOW
+    g.say(CHAMPION)
+}
+
+pub fn Game.champion_alive(g: Game) -> Option<u64> {
+    for i in 0..g.enemies.len() { if g.enemies[i].champion { return .Some(i) } }
+    .None
+}
+
+pub fn champion_falls(mut g: Game, e: Enemy) {
+    g.say(KING_FALLS)
+    g.shake = 0.4
+    burst(mut g, e.x, e.y, 50, 0xffd45e)
+    show_ring(mut g, e.x, e.y, 60.0, 0xffd45e)
+    g.prize_in = PRIZE_WAIT
+}
+
+/// Counts down to the reward, and opens it.
+pub fn run_prize(mut g: Game) {
+    if g.prize_in <= 0.0 { return }
+    g.prize_in -= DT
+    if g.prize_in > 0.0 { return }
+    enter(mut g, .Prize)
+    deal(mut g)
+    if g.offers.len() == 0 { resume(mut g) }
+}
+
+/// Back into the fight, exactly where it stopped.
+pub fn resume(mut g: Game) {
+    g.offers = []
+    g.safe = std.f32.max(g.safe, PRIZE_SAFE)
+    enter(mut g, .Fight)
+}

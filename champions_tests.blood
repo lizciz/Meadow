@@ -1,0 +1,109 @@
+namespace meadow
+
+/// A fight with nothing left to come but a champion of `kind`, already here at `x`.
+priv fn against_champion(kind: Kind, x: f32) -> Game {
+    let g = facing_one(kind, x)
+    let hp: f32 = champion_health(kind, 1)
+    g.enemies[0].champion = true
+    g.enemies[0].size = CHAMPION_SIZE
+    g.enemies[0].hp = hp
+    g.enemies[0].full = hp
+    g
+}
+
+test "champions come 5 to 9 waves apart, never beside a boss, and only as kinds you have met" (seed: u64) {
+    let g = Game.new(seed.to_u32() + 1)
+    let last: u32 = 0
+    for w in 1u32..80 {
+        g.wave = w
+        plan_wave(mut g)
+        let .Some(kind) = g.champion else { continue }
+        assert !is_boss_wave(w) && kind.may_be_champion() && kind.breed().from < w
+        if last == 0 { assert w >= 4 && w <= 7 } else { assert w - last >= 5 && w - last <= 9 }
+        last = w
+    }
+    assert last > 65
+}
+
+test "a champion comes in the middle of its wave" {
+    let g = begun(7)
+    g.wave = 7
+    g.next_champion = 7
+    plan_wave(mut g)
+    let all: u32 = g.to_come()
+    g.safe = 1000.0
+    g.cooldown = 100000.0
+    while g.champion.is_some() { g.spawn_in = std.f32.min(g.spawn_in, 0.02); g.tick(0) }
+    let .Some(i) = g.champion_alive() else { assert false; return }
+    let e: Enemy = g.enemies[i]
+    assert g.to_come() * 2 <= all && g.to_come() * 3 > all
+    assert e.hp == champion_health(e.kind, 7) && e.hp > hp_in(e.kind, 7) * 2.0 && e.radius() > e.kind.radius() * 1.5
+}
+
+test "a champion's fall stops the fight for one of three epics, then it goes on where it stopped" {
+    let g = against_champion(.Boar, 150.0)
+    put_enemy(mut g, .Slime, -170.0, 0.0)
+    g.enemies[0].hp = 0.0
+    g.tick(0)
+    assert g.phase is .Fight
+    run(mut g, 0, 30)
+    assert g.phase is .Prize && g.offers.len() == 3 && g.in_menu()
+    for o in g.offers { assert o.tier is .Epic && o.good }
+    let there: Enemy = g.enemies[0]
+    let left: u32 = g.to_come()
+    // Keys mashed in the heat of the fight choose nothing.
+    for i in 0..24 { g.tick(if i % 2 == 0 { KEY_ABILITY } else { 0 }) }
+    assert g.phase is .Prize
+    run(mut g, 0, 16)
+    let o: Offer = g.offers[0]
+    let charges: u32 = g.charges
+    g.tick(KEY_ABILITY)
+    assert g.phase is .Fight && g.stat(o.stat) == o.to && g.safe >= PRIZE_SAFE - 0.1
+    assert g.wave == 1 && g.to_come() == left && g.enemies[0].x == there.x && g.enemies.len() == 1
+    // Still holding space doesn't use the ability.
+    g.tick(KEY_ABILITY)
+    assert g.charges == charges && g.dash == 0.0
+}
+
+test "the reward also comes when the champion was the last of its wave" {
+    let g = against_champion(.Beetle, 150.0)
+    g.coming = []
+    g.enemies[0].hp = 0.0
+    run(mut g, 0, 30)
+    assert g.phase is .Prize
+    run(mut g, 0, 40)
+    g.tick(KEY_OK)
+    run(mut g, 0, 2)
+    assert g.phase is .Clear
+}
+
+test "falling together with a champion is still the end" {
+    let g = against_champion(.Slime, 4.0)
+    g.hp = 1.0
+    g.puddles = [Puddle { x: 0.0, y: 0.0, life: 5.0 }]
+    g.enemies[0].hp = 0.0
+    run(mut g, 0, 60)
+    assert g.is_over()
+}
+
+test "the attacks of champions can be walked out of too" {
+    for kind in [Kind.Boar, Kind.Orc] {
+        for keys in [0u32, KEY_UP, KEY_DOWN] {
+            let g = against_champion(kind, 100.0)
+            g.stats[MOVE_SPEED] = 74.0
+            until_warned(mut g)
+            run(mut g, keys, if kind is .Orc { 80 } else { 85 })
+            assert (g.hp < 100.0) == (keys == 0)
+        }
+    }
+}
+
+test "a champion shrugs off half of a stun and can't be executed" {
+    let g = against_champion(.Slime, 100.0)
+    stagger(mut g, 0, 2.0)
+    assert g.enemies[0].stun == 1.0
+    g.owned[SP_EXECUTE] = true
+    g.enemies[0].hp = g.enemies[0].full * 0.15
+    wound(mut g, 0, 1.0, false, .Burn)
+    assert close_to(g.enemies[0].hp, g.enemies[0].full * 0.15 - 2.0)
+}

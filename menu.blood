@@ -73,8 +73,9 @@ priv fn open_upgrades(mut g: Game, picks: u32) {
 
 /// Deals fresh cards for the current screen, never two for the same stat, and only for stats you have.
 pub fn deal(mut g: Game) {
-    let good: bool = g.phase is .Upgrade
-    let want: u64 = if good { GOOD_CARDS } else { BAD_CARDS }
+    let prize: bool = g.phase is .Prize
+    let good: bool = g.phase is .Upgrade | .Prize
+    let want: u64 = if prize { PRIZE_CARDS } else if good { GOOD_CARDS } else { BAD_CARDS }
     let left: Vec<u64> = []
     for i in 0..STAT_COUNT { if g.in_play(i) { left.push(i) } }
     let cards: Vec<Offer> = []
@@ -83,7 +84,7 @@ pub fn deal(mut g: Game) {
         let ix: u64 = left[at]
         left[at] = left[left.len() - 1]
         left.truncate(left.len() - 1)
-        let tier: Tier = if good { Tier.pick(roll(mut g)) } else { .Common }
+        let tier: Tier = if prize { .Epic } else if good { Tier.pick(roll(mut g)) } else { .Common }
         if offer(ix, start_value(g.weapon, ix), g.stat(ix), tier, good) is .Some(o) { cards.push(o) }
     }
     g.offers = move cards
@@ -106,6 +107,7 @@ pub fn take_offer(mut g: Game, i: u64) {
         return
     }
     g.say(PICK)
+    if g.phase is .Prize { resume(mut g); return }
     g.picks -= 1
     if g.picks == 0 { next_wave(mut g); return }
     // A second pick comes from the cards that are left.
