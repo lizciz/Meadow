@@ -2,32 +2,53 @@
 
 A small 2.5D survival game written in [Blood](https://github.com/anomalyco/blood) and compiled to WebAssembly.
 
-Move with WASD or the arrow keys. You attack by yourself when something gets close.
-Before the first wave you choose a class (knight, archer, mage or rogue), each with its own weapon and
-upgrades, and then what the space bar does: dash, shockwave or slow time.
-Clear a wave to choose one of four upgrades. Every third wave you may first worsen a stat to choose two.
-Every fifth wave a boss comes. The Slime King is always first: get off the red circle before he lands. After him
-come a shaman orc, a rhino beetle, a giant bat, a maw plant and a witch in random order. Each has a moment when it
-is weak. Beating one lets you take one of three special upgrades. There are 31: fire, thrown knives, a force field, a second life and more. Some are
-only for your class, and some build on one you have. You may ask for three others once.
-Waves get harder through more enemies and new kinds: mites, charging boars, spitters, armored beetles, snails
-that leave puddles, orcs with hammers and ghosts. Red on the ground means move. Every enemy also gets a
-little stronger each wave.
-Enemies come in surges, mostly from one side: a horn warns you. Every 5 to 8 waves a golden champion joins in, and
-beating it gives you one of three epic upgrades on the spot.
-Armor, yours and theirs, takes its number off every hit, but a quarter always gets through. A gray number and a
-clink mean armor stopped most of it: hit harder, or use fire, poison or bleeding, which ignore armor.
+The whole game is one HTML file that runs offline in a desktop browser.
 
-How it got this way, and what is still open, is in `PLAN.md`.
+**Made mostly by AI:** nearly all of the code, pixel art, sounds and text was written by Claude, Anthropic's AI model,
+from a person's ideas, decisions and playtesting.
 
-In menus: left/right and Space or Enter, or the mouse. R re-rolls the cards, X skips a sacrifice or goes back to
-the classes.
-Enter starts again after a game over. M turns sound off and on.
+## Build and play
+
+You need [Blood](https://github.com/anomalyco/blood) 0.0.26 and Clang 16 or later. The script is only tested on Linux.
 
 ```sh
 ./build.sh                 # writes dist/meadow.html; open it in a browser
 blood check && blood lint && blood test
 ```
+
+To share the game, `dist/meadow.html` is the only file you need. It needs nothing but a desktop browser.
+
+## Controls
+
+| Key | What it does |
+|---|---|
+| WASD or arrow keys | Move. You attack by yourself when something gets close |
+| Space | Your ability |
+| Left/right and Space or Enter, or the mouse | Choose in menus |
+| R | Re-roll the cards |
+| X | Skip a sacrifice, or go back to the classes |
+| Enter | Start again after a game over |
+| M | Sound off and on |
+
+## How it plays
+
+- **Start:** choose a class (knight, archer, mage or rogue), each with its own weapon and upgrades, and then an
+  ability: dash, shockwave or slow time.
+- **Upgrades:** clear a wave to choose one of four. Every third wave you may first worsen a stat to choose two.
+- **Enemies:** waves get harder through more enemies, new kinds and a little more strength each wave. They come in
+  surges, mostly from one side, and a horn warns you. **Red on the ground means move.**
+- **Champions:** every 5 to 8 waves a golden giant joins in. Beating it gives you one of three epic upgrades on the spot.
+- **Bosses:** one comes every fifth wave. The Slime King is always first; after him come a shaman orc, a rhino
+  beetle, a giant bat, a maw plant and a witch in random order. Each has a moment when it is weak.
+- **Special upgrades:** beating a boss lets you take one of three, and you may ask for three others once. There are
+  31: fire, thrown knives, a force field, a second life and more. Some are only for your class, and some build on
+  one you have.
+- **Armor,** yours and theirs, takes its number off every hit, but a quarter always gets through. A gray number and a
+  clink mean armor stopped most of it: hit harder, or use fire, poison or bleeding, which ignore armor.
+
+## The code
+
+How the game got this way, and what is still open, is in `PLAN.md`.
 
 | File | What it holds |
 |---|---|
@@ -53,3 +74,8 @@ blood check && blood lint && blood test
 
 It doesn't use Blood's own `ui` library: in v0.0.26 its Linux and browser hosts don't report key
 releases, which held-key movement needs.
+
+## License
+
+[BSD Zero Clause](LICENSE.md): do whatever you want with it, no credit needed. Blood and its libraries, parts
+of which end up in the built page, are under the MIT license.
