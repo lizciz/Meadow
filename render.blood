@@ -404,16 +404,33 @@ priv fn draw_threat(mut px: [u32], e: Enemy, cam: Cam) {
     }
 }
 
+/// Hostile poison is purple: green poison is yours. Bubbles swell up in it and pop.
 priv fn draw_puddle(mut px: [u32], p: Puddle, cam: Cam) {
     let x: i32 = cam.sx(p.x)
     let y: i32 = cam.sy(p.y)
-    // It dries up from the rim, and the red edge says it hurts.
-    let r: f32 = PUDDLE_RADIUS * std.f32.min(1.0, 0.4 + p.life * 0.6)
-    disc(mut px, x, y, r, 0x7fbf2e, 170)
-    disc(mut px, x - 1, y - 1, r * 0.55, 0xc4f06a, 130)
-    ring(mut px, x, y, r, 0xff4d5e, 120)
-    let beat: i32 = (p.life * 5.0).to_i32() % 4
-    rect(mut px, x - 4 + beat * 2, y - beat, 2, 2, 0xd9eda0)
+    let r: f32 = p.reach()
+    if x < -60 || x > W + 60 || y < -60 || y > H + 60 { return }
+    disc(mut px, x, y, r, 0x4a1a6b, 190)
+    disc(mut px, x, y, r - 2.0, 0x8a35c0, 200)
+    disc(mut px, x - 1, y - 1, r * 0.5, 0xb45cf0, 110)
+    for k in 0i32..3 + (r / 6.0).to_i32() {
+        // Every bubble has its own rhythm, and comes up somewhere else each time.
+        let clock: f32 = p.life * 1.3 + k.to_f32() * 0.37 + 100.0
+        let turn: f32 = std.f32.floor(clock)
+        let h: u32 = hash2(p.x.to_i32() + k * 13, p.y.to_i32() + turn.to_i32(), 21)
+        let a: f32 = (h & 255).to_f32() / 256.0 * std.f32.TAU
+        let far: f32 = ((h >> 8) & 255).to_f32() / 256.0 * r * 0.75
+        let bx: i32 = x + (std.f32.cos(a) * far).to_i32()
+        let by: i32 = y + (std.f32.sin(a) * far * TILT).to_i32()
+        let size: f32 = 1.0 - (clock - turn)
+        // `life` runs down, so `size` runs from 0 up to 1.
+        if size > 0.88 { ring(mut px, bx, by, 4.0, 0xf0d9ff, 200) }
+        else {
+            let big: i32 = 1 + (size * 2.6).to_i32()
+            oval(mut px, bx, by, big, big, 0xc77dff, 256)
+            put(mut px, bx - big / 2, by - big / 2, 0xffffff)
+        }
+    }
 }
 
 priv fn draw_ball(mut px: [u32], b: Ball, cam: Cam, ticks: u32) {

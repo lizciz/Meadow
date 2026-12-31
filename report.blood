@@ -92,7 +92,7 @@ priv fn steer_bot(g: Game) -> u32 {
             }
             if g.boss.act is .Leap && length(g.boss.to_x - x, g.boss.to_y - y) < SLAM_RADIUS + 6.0 { bad += 6.0 }
             for b in g.balls { if !b.back && length(b.x + b.vx * 0.3 - x, b.y + b.vy * 0.3 - y) < 16.0 { bad += 3.0 } }
-            for p in g.puddles { if length(p.x - x, p.y - y) < PUDDLE_RADIUS + 3.0 { bad += 0.7 } }
+            for p in g.puddles { if length(p.x - x, p.y - y) < p.reach() + 3.0 { bad += 0.7 } }
         }
         // Nobody to fight means walking up to someone.
         let near: f32 = 1000.0

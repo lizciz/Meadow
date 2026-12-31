@@ -46,7 +46,7 @@ pub const ENEMIES: [Breed; 11] = [
     Breed { hp: 5.0, damage: 8.0, speed: 68.0, radius: 3.5, from: 3, cost: 1, group: 6, more: 4, often: 1.5, luck: 0.3, color: 0xe79b2f },
     Breed { hp: 45.0, damage: 30.0, speed: 34.0, radius: 9.0, armor: 1.0, give: 0.5, points: 5, from: 6, cost: 5, often: 2.5, luck: 2.0, color: 0xb07a4a },
     Breed { hp: 25.0, damage: 15.0, speed: 32.0, radius: 8.0, points: 4, from: 8, cost: 5, often: 2.0, luck: 2.0, color: 0xe0c04a },
-    Breed { hp: 40.0, damage: 15.0, speed: 22.0, radius: 9.0, armor: 3.0, give: 0.5, points: 4, from: 11, cost: 5, often: 1.5, luck: 2.0, color: 0xa3c957 },
+    Breed { hp: 40.0, damage: 15.0, speed: 22.0, radius: 9.0, armor: 3.0, give: 0.5, points: 4, from: 11, cost: 5, often: 1.5, luck: 2.0, color: 0xb06ae0 },
     Breed { hp: 220.0, damage: 45.0, speed: 22.0, radius: 14.0, armor: 7.0, give: 0.15, points: 15, from: 13, cost: 14, often: 1.2, luck: 8.0, color: 0x5e8f4a },
     Breed { hp: 30.0, damage: 25.0, speed: 40.0, radius: 7.0, points: 5, from: 16, cost: 6, often: 2.0, luck: 2.0, color: 0xcfe3f5 },
     Breed { hp: 24.0, damage: 18.0, speed: 28.0, radius: 8.0, armor: 10.0, give: 0.6, points: 3, from: 9, cost: 4, group: 2, more: 2, often: 2.5, color: 0x6f82a8 },
@@ -66,8 +66,8 @@ pub const BALL_RADIUS: f32 = 4.0
 /// Damage of a ball you sent back to an enemy.
 pub const BALL_BACK: f32 = 40.0
 pub const MAX_PUDDLES: u64 = 60
-pub const PUDDLE_TIME: f32 = 4.0
-pub const PUDDLE_RADIUS: f32 = 10.0
+pub const PUDDLE_TIME: f32 = 8.0
+pub const PUDDLE_RADIUS: f32 = 16.0
 pub const PUDDLE_EVERY: f32 = 0.5
 pub const PUDDLE_DAMAGE: f32 = 4.0
 pub const ORC_WARN: f32 = 0.9
@@ -133,9 +133,21 @@ pub struct Batch { pub kind: Kind, pub n: u32 }
 @derive(Copy)
 pub struct Ball { pub x: f32, pub y: f32, pub vx: f32, pub vy: f32, pub life: f32, pub back: bool = false }
 
-/// Slime a snail left behind.
+/// Poison on the ground. `full` is how long it lasts from the start.
 @derive(Copy)
-pub struct Puddle { pub x: f32, pub y: f32, pub life: f32 }
+pub struct Puddle { pub x: f32, pub y: f32, pub life: f32, pub r: f32 = PUDDLE_RADIUS, pub full: f32 = PUDDLE_TIME }
+
+/// How far it reaches now: it spreads out at first, and dries up from the rim at the end.
+pub fn Puddle.reach(p: Puddle) -> f32 { p.r * std.f32.min(std.f32.min(1.0, 0.4 + p.life * 0.6), 0.5 + (p.full - p.life) * 2.5) }
+
+/// Spills poison. When there is too much already, what was nearly dry goes.
+pub fn spill(mut g: Game, x: f32, y: f32, r: f32, time: f32) {
+    let new = Puddle { x, y, life: time, r, full: time }
+    if g.puddles.len() < MAX_PUDDLES { g.puddles.push(new); return }
+    let driest: u64 = 0
+    for i in 0..g.puddles.len() { if g.puddles[i].life < g.puddles[driest].life { driest = i } }
+    g.puddles[driest] = new
+}
 
 pub fn Kind.breed(k: Kind) -> Breed {
     let ix: u64 = match k { .Slime => 0, .Bat => 1, .Brute => 2, .King => 3, .Mite => 4, .Boar => 5, .Spitter => 6, .Snail => 7, .Orc => 8, .Ghost => 9, .Beetle => 10 }
@@ -369,7 +381,7 @@ priv fn steer(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, pace: f32) ->
         .Snail => {
             if e.wait <= 0.0 {
                 e.wait = 1.5
-                if g.puddles.len() < MAX_PUDDLES { g.puddles.push(Puddle { x: e.x, y: e.y, life: PUDDLE_TIME }) }
+                spill(mut g, e.x, e.y, PUDDLE_RADIUS, PUDDLE_TIME)
             }
             (dx * speed, dy * speed)
         }
@@ -551,7 +563,7 @@ pub fn run_puddles(mut g: Game) {
     for i in 0..g.puddles.len() {
         let p: Puddle = g.puddles[i]
         g.puddles[i].life -= DT
-        if length(p.x - g.x, p.y - g.y) < PUDDLE_RADIUS { inside = true }
+        if length(p.x - g.x, p.y - g.y) < p.reach() { inside = true }
     }
     g.puddles.retain { p => p.life > 0.0 }
     if !inside || g.puddle_in > 0.0 || g.safe > 0.0 { return }
@@ -560,6 +572,6 @@ pub fn run_puddles(mut g: Game) {
     g.say(SQUELCH)
     let x: f32 = g.x
     let y: f32 = g.y
-    burst(mut g, x, y, 4, 0x9be34a)
+    burst(mut g, x, y, 4, 0xc77dff)
     if g.hp <= 0.0 { fall(mut g) }
 }

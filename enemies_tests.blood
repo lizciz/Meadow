@@ -112,11 +112,22 @@ test "a snail leaves puddles that armor doesn't help against, without making you
     assert g.hp == 96.0 && g.safe == 0.0 && g.shields == 1
     run(mut g, 0, 30)
     assert g.hp == 92.0
-    run(mut g, 0, 240)
-    assert g.hp > 60.0
+    run(mut g, 0, 480)
+    assert g.hp > 30.0
     let after: f32 = g.hp
     run(mut g, 0, 60)
     assert g.hp == after
+}
+
+test "with too many puddles the driest makes room" {
+    let g = facing_one(.Slime, 180.0)
+    for i in 0..MAX_PUDDLES { spill(mut g, 500.0, 0.0, 10.0, 2.0 + (i % 7).to_f32()) }
+    spill(mut g, 0.0, 0.0, 30.0, 9.0)
+    assert g.puddles.len() == MAX_PUDDLES
+    let dry: u64 = 0
+    let new: u64 = 0
+    for p in g.puddles { if p.life == 2.0 { dry += 1 }; if p.r == 30.0 { new += 1 } }
+    assert dry == (MAX_PUDDLES + 6) / 7 - 1 && new == 1
 }
 
 test "a puddle can end the run" {
