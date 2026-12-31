@@ -217,7 +217,7 @@ test "a new kind's first wave is mostly that kind and slimes" (seed: u64) {
     let g = begun(seed.to_u32() + 1)
     for k in KINDS {
         let from: u32 = k.breed().from
-        if from < 2 { continue }
+        if from < 2 || k.is_boss() { continue }
         g.wave = from
         plan_wave(mut g)
         let new: u32 = 0

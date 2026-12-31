@@ -158,6 +158,9 @@ pub struct Game {
     pub face: Face = .Down
     pub walking: bool = false
     pub walk_t: f32 = 0.0
+    /// How fast you are walking now, and which way.
+    pub step_x: f32 = 0.0
+    pub step_y: f32 = 0.0
     /// Seconds left of being untouchable, and of the screen shake.
     pub safe: f32 = 0.0
     pub shake: f32 = 0.0
@@ -192,6 +195,10 @@ pub struct Game {
     /// Lightning bolts started this tick.
     pub zaps: u32 = 0
     pub boss: Boss = Boss {}
+    /// Bosses that have come so far.
+    pub met: Vec<Kind> = []
+    /// What is flying towards a marked spot.
+    pub lobs: Vec<Lob> = []
     pub wave: u32 = 1
     /// Enemies of this wave that have not appeared yet.
     pub coming: Vec<Batch> = []
@@ -228,7 +235,7 @@ pub struct Game {
     pub ticks: u32 = 0
     /// Sounds waiting to be played, and when each may play again (see `sound.blood`).
     pub sounds: u64 = 0
-    pub quiet_until: [u32; 55] = [0; 55]
+    pub quiet_until: [u32; 56] = [0; 56]
     pub seed: u32
     priv rng: u32
 }
@@ -379,6 +386,7 @@ pub fn Game.tick(mut g: Game, keys: u32) {
             if g.phase is .Fight { run_boss(mut g) }
             if g.phase is .Fight { touch_enemies(mut g) }
             if g.phase is .Fight { run_balls(mut g) }
+            if g.phase is .Fight { run_lobs(mut g) }
             if g.phase is .Fight { run_puddles(mut g) }
             // After the touch, so even an enemy that dies on your thorns gets its hit in first.
             if g.phase is .Fight { prick(mut g); mend(mut g) }
@@ -388,6 +396,7 @@ pub fn Game.tick(mut g: Game, keys: u32) {
                 enter(mut g, .Clear)
                 g.balls = []
                 g.puddles = []
+                g.lobs = []
                 g.say(WAVE_CLEAR)
                 let heal: f32 = g.stat(MAX_HEALTH) * WAVE_HEAL
                 g.heal(heal)
@@ -440,6 +449,8 @@ pub fn Face.dir(f: Face) -> (f32, f32) {
 }
 
 priv fn move_player(mut g: Game, keys: u32) {
+    g.step_x = 0.0
+    g.step_y = 0.0
     // A dash moves you by itself.
     if g.dash > 0.0 { return }
     let (dx, dy): (f32, f32) = walk_dir(keys)
@@ -451,6 +462,8 @@ priv fn move_player(mut g: Game, keys: u32) {
     if dx > 0.0 { g.face = .Right }
     if dx == 0.0 { g.face = if dy < 0.0 { .Up } else { .Down } }
     // Dividing by the length keeps diagonals the same speed as straight lines.
+    g.step_x = dx / d * g.stat(MOVE_SPEED)
+    g.step_y = dy / d * g.stat(MOVE_SPEED)
     let step: f32 = g.stat(MOVE_SPEED) * DT / d
     let (x, y) = collide(g.x + dx * step, g.y + dy * step, 5.0, g.seed)
     g.x = x

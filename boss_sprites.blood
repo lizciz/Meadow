@@ -1,0 +1,48 @@
+/// Pixel art of the bosses, drawn at twice its size. See `sprites.blood` for how to read it.
+namespace meadow
+
+pub const SHAMAN_W: i32 = 24
+
+/// A bone mask under a crown of feathers, beads, and a robe.
+pub const SHAMAN: str = """
+    .....rk..yy..tt..yy..kr.
+    .....rrk.yyk.tt.kyy.krr.
+    ......rrkkyykttkyykkrr..
+    ......krrkyykttkyykrrk..
+    .......kkkkkkkkkkkkkk...
+    ......keeeeeeeeeeeeeek..
+    ......keekkkeeeekkkeek..
+    ......kekrrkeeeekrrkek..
+    ......kekkkkekkekkkkek..
+    ......keeeeeekkeeeeeek..
+    ......kkwkeeeeeeeekwkk..
+    ......k2wwkekekekewwk2k.
+    ....kkk22kkkkkkkkkk22kkk
+    ...k222kyrytyrytyryk222k
+    ..k2222kVyryrytyryVk222k
+    ..k222kVVVVVVVVVVVVk122k
+    ..k122kVVvvVVVVvvVVk122k
+    ..k3k3kVVVVVVVVVVVVkk22k
+    ...kkkkVvVVVyyVVVvVk3k3k
+    ......kVVVVVyyVVVVVkkkk.
+    ......kVvVVVVVVVVvVk....
+    ......kVVkVVkkVVkVVk....
+    ......kkk1111kk1111k....
+    ........kkkkk..kkkkk....
+    """
+
+pub const BOTTLE_W: i32 = 9
+
+/// Round glass with a cork.
+pub const BOTTLE: str = """
+    ...kkk...
+    ...knk...
+    ...kmk...
+    ..kkmkk..
+    .kmvvvvk.
+    kwvVVVVvk
+    kvVVVVVVk
+    kVVwVVVVk
+    .kVVVVVk.
+    ..kkkkk..
+    """

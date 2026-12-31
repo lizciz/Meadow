@@ -17,6 +17,7 @@ pub enum Act { Walk, Crouch, Leap }
 @derive(Copy)
 pub struct Boss {
     pub came: bool = false
+    pub kind: Kind = .King
     pub act: Act = .Walk
     /// Seconds left of the current act.
     pub left: f32 = 0.0
@@ -45,7 +46,8 @@ pub fn Boss.height(b: Boss) -> f32 {
 
 /// What it is called over a health bar.
 pub fn Kind.title(k: Kind) -> view str {
-    match k { .Slime => "SLIME", .Bat => "BAT", .Brute => "BRUTE", .King => "SLIME KING", .Mite => "MITE", .Boar => "BOAR", .Spitter => "SPITTER", .Snail => "SNAIL", .Orc => "ORC", .Ghost => "GHOST", .Beetle => "BEETLE" }
+    match k { .Slime => "SLIME", .Bat => "BAT", .Brute => "BRUTE", .King => "SLIME KING", .Mite => "MITE", .Boar => "BOAR", .Spitter => "SPITTER", .Snail => "SNAIL", .Orc => "ORC", .Ghost => "GHOST", .Beetle => "BEETLE"
+        .Shaman => "SHAMAN ORC" }
 }
 
 /// Where the boss is in `Game.enemies`.
@@ -55,15 +57,17 @@ pub fn Game.boss_at(g: Game) -> Option<u64> {
 }
 
 pub fn bring_boss(mut g: Game) {
-    g.boss = Boss { came: true, left: REST }
+    let kind: Kind = choose_boss(mut g)
+    g.boss = Boss { came: true, kind, left: REST }
     let (x, y) = edge(mut g)
-    g.enemies.push(Enemy { kind: .King, x, y, hp: hp_in(.King, g.wave) })
+    g.enemies.push(Enemy { kind, x, y, hp: hp_in(kind, g.wave), wait: 1.5 })
     g.say(ROAR)
 }
 
 pub fn run_boss(mut g: Game) {
     g.boss.slam = std.f32.max(0.0, g.boss.slam - DT)
     let .Some(i) = g.boss_at() else { return }
+    if !(g.boss.kind is .King) { return }
     g.boss.left -= DT * g.pace()
     match g.boss.act {
         .Walk => {

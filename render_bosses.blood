@@ -1,0 +1,59 @@
+/// Draws the bosses other than the king, and what they throw.
+namespace meadow
+
+/// Text art at twice its size, standing with the middle of its feet at (`x`, `y`).
+priv fn stand(mut px: [u32], art: str, w: i32, x: i32, y: i32, e: Enemy, flip: bool) {
+    let bytes: [u8] = art
+    let rows: i32 = (bytes.len().to_i32() + 1) / (w + 1)
+    let flat: Option<u32> = if e.flash > 0.0 { .Some(0xffffff) } else { .None }
+    blit(mut px, art, x - w, y - rows * 2 + 3, Look { w, kind: e.kind, scale: 2, flip, flat })
+}
+
+priv fn draw_boss(mut px: [u32], g: Game, e: Enemy, x: i32, y: i32) {
+    let flip: bool = g.x < e.x
+    match e.kind {
+        .Shaman => draw_shaman(mut px, e, x, y, flip)
+        _ => ()
+    }
+}
+
+priv fn draw_shaman(mut px: [u32], e: Enemy, x: i32, y: i32, flip: bool) {
+    let bob: i32 = if e.stage is .Roam { (e.t * 3.5).to_i32() % 2 * 2 } else { 0 }
+    let shake: i32 = if e.stage is .WindUp { (e.left * 30.0).to_i32() % 2 } else { 0 }
+    stand(mut px, SHAMAN, SHAMAN_W, x + shake, y - bob, e, flip)
+    let side: i32 = if flip { -1 } else { 1 }
+    match e.stage {
+        // The bottle held high, about to go.
+        .WindUp => blit(mut px, BOTTLE, x - side * 20 - 4, y - 56 + (e.left * 12.0).to_i32(), Look { w: BOTTLE_W })
+        .Recover => {
+            // A cauldron, and he stirs.
+            let at: i32 = x + side * 26
+            let turn: i32 = (std.f32.sin(e.left * 9.0) * 5.0).to_i32()
+            oval(mut px, at, y + 1, 11, 4, 0x10261f, 90)
+            oval(mut px, at, y - 6, 10, 8, 0x231f36, 256)
+            oval(mut px, at, y - 6, 8, 6, 0x4a4660, 256)
+            oval(mut px, at, y - 11, 9, 3, 0x231f36, 256)
+            oval(mut px, at, y - 11, 7, 2, 0xb45cf0, 256)
+            for k in 0i32..10 { rect(mut px, at + turn * (10 - k) / 10 - side * k / 2, y - 11 - k * 2, 2, 2, 0x8a4b2d) }
+            for k in 0i32..3 { rect(mut px, at - 6 + k * 5, y - 14 - ((e.left * 20.0).to_i32() + k * 7) % 14, 2, 2, 0xc77dff) }
+        }
+        _ => ()
+    }
+}
+
+/// Something in a high arch over the meadow.
+priv fn draw_lob(mut px: [u32], l: Lob, cam: Cam) {
+    let t: f32 = l.done()
+    let x: i32 = cam.sx(l.x0 + (l.x - l.x0) * t)
+    let ground: i32 = cam.sy(l.y0 + (l.y - l.y0) * t)
+    let high: i32 = (30.0 * (1.0 - t) + 85.0 * std.f32.sin(t * std.f32.PI)).to_i32()
+    let small: i32 = std.num.max(2, 6 - high / 25)
+    oval(mut px, x, ground, small, small / 2, 0x10261f, 110)
+    match l.cargo {
+        .Bottle => {
+            // It tumbles as it flies.
+            let up: bool = (t * 10.0).to_i32() % 2 == 0
+            blit_sized(mut px, BOTTLE, x - 6, ground - high - 7, 1.4, Look { w: BOTTLE_W, flip: up })
+        }
+    }
+}

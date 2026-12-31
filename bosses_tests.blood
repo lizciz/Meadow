@@ -1,0 +1,74 @@
+namespace meadow
+
+/// A quiet fight against one boss of a late wave at (`x`, 0), without the damage growth of that wave in the way.
+priv fn facing_boss(kind: Kind, x: f32, wave: u32) -> Game {
+    let g = facing_one(kind, x)
+    g.wave = wave
+    g.boss = Boss { came: true, kind }
+    let hp: f32 = hp_in(kind, wave)
+    g.enemies[0].hp = hp
+    g.stats[MOVE_SPEED] = 74.0
+    g
+}
+
+test "the king comes first, then everyone once before anyone comes again" (seed: u64) {
+    let g = Game.new(seed.to_u32() + 1)
+    let count: u64 = 0
+    for k in KINDS { if k.is_boss() { count += 1 } }
+    let seen: Vec<Kind> = []
+    let last: Kind = .Slime
+    for i in 1u32..25 {
+        g.wave = i * BOSS_EVERY
+        let kind: Kind = choose_boss(mut g)
+        assert kind.is_boss() && kind.breed().from <= g.wave
+        if i == 1 { assert kind is .King }
+        assert kind != last || count == 1
+        last = kind
+        if i.to_u64() <= count && i > 1 { assert !seen.contains(kind) }
+        seen.push(kind)
+    }
+    for k in KINDS { assert !k.is_boss() || seen.contains(k) }
+}
+
+test "bosses throw more every time they come" {
+    assert boss_level(10) == 0 && boss_level(15) == 1 && boss_level(20) == 2
+    assert bottles_in(10) == 1 && bottles_in(15) == 2 && bottles_in(40) == 3
+}
+
+test "a shaman's bottle lands where you stood and leaves a pool for ten seconds, which you can walk out of" {
+    for keys in [0u32, KEY_UP, KEY_LEFT] {
+        let g = facing_boss(.Shaman, 150.0, 10)
+        while g.lobs.len() == 0 { g.tick(0) }
+        assert g.lobs.len() == 1 && g.lobs[0].x == g.x && g.enemies[0].stage is .Recover
+        let (x, y): (f32, f32) = (g.x, g.y)
+        run(mut g, keys, 75)
+        assert g.puddles.len() == 1 && g.puddles[0].x == x && g.puddles[0].y == y
+        run(mut g, keys, 20)
+        assert (g.hp < 100.0) == (keys == 0)
+        g.enemies = []
+        g.hp = 100.0
+        run(mut g, 0, 8 * 60)
+        assert g.puddles.len() == 1
+        run(mut g, 0, 120)
+        assert g.puddles.len() == 0
+    }
+}
+
+test "there are never more than six pools" {
+    let g = facing_boss(.Shaman, 150.0, 40)
+    g.safe = 1000.0
+    for _ in 0..1500 {
+        g.tick(0)
+        let pools: u64 = 0
+        for p in g.puddles { if p.life > 0.0 { pools += 1 } }
+        assert pools <= MAX_POOLS
+    }
+}
+
+test "a shaman stands still while he stirs" {
+    let g = facing_boss(.Shaman, 150.0, 10)
+    while !(g.enemies[0].stage is .Recover) { g.tick(0) }
+    let x: f32 = g.enemies[0].x
+    run(mut g, KEY_LEFT, 100)
+    assert g.enemies[0].x == x
+}

@@ -97,6 +97,7 @@ pub fn fall(mut g: Game) {
     g.walking = false
     g.shots = []
     g.balls = []
+    g.lobs = []
     burst(mut g, x, y, 30, 0xe8384f)
 }
 

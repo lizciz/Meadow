@@ -61,8 +61,9 @@ pub const THWACK: u64 = 51
 pub const CLINK: u64 = 52
 pub const HORN: u64 = 53
 pub const CHAMPION: u64 = 54
+pub const SMASH: u64 = 55
 /// At most 64, because they travel as the bits of one number.
-pub const SOUND_COUNT: u64 = 55
+pub const SOUND_COUNT: u64 = 56
 
 @derive(Copy)
 pub struct Sound {
@@ -75,7 +76,7 @@ pub struct Sound {
     pub varied: bool = false
 }
 
-pub const SOUNDS: [Sound; 55] = [
+pub const SOUNDS: [Sound; 56] = [
     Sound { ms: 170, peak: 0.13, gap: 5, varied: true }
     Sound { ms: 130, peak: 0.26, gap: 4, varied: true }
     Sound { ms: 340, peak: 0.24, gap: 6, varied: true }
@@ -131,6 +132,7 @@ pub const SOUNDS: [Sound; 55] = [
     Sound { ms: 130, peak: 0.15, gap: 6, varied: true }
     Sound { ms: 1000, peak: 0.42 }
     Sound { ms: 1100, peak: 0.5 }
+    Sound { ms: 480, peak: 0.36, gap: 4, varied: true }
 ]
 
 /// Notes that a sound should play now, unless it played a moment ago.
@@ -478,6 +480,13 @@ priv fn perform(mut tr: audio.sfx.Track, ix: u64) {
             tr.strike(0, .Metal, 220.0, 900.0, 0.8, 0.0, 0.8)
             tr.chime(ms(120.0), D5, 700.0, 0.4, 0.0, 0.5)
             tr.chime(ms(260.0), A5, 800.0, 0.4, 0.0, 0.5)
+        }
+        SMASH => {
+            // Glass, then what was in it.
+            for i in 0u64..6 { tr.strike(ms(i.to_f64() * 17.0), .Metal, 2400.0 + (i * 53 % 7).to_f64() * 370.0, 90.0, 0.4, 0.0, 0.5) }
+            tr.tap(0, 600.0, 0.3, 70.0, 0.6, 0.0, 0.7)
+            tr.glide_tone(ms(90.0), 180.0, 480.0, 170.0, 0.0, 0.0, 0.5)
+            tr.sweep(ms(60.0), 380.0, 2200.0, 600.0, 0.9, 0.0, 0.0, 0.6)
         }
         _ => ()
     }

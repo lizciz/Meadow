@@ -290,6 +290,8 @@ test "sprites are rectangles of the declared width" {
     check_art(SLIME_TALL, 14)
     check_art(CROWN, CROWN_W.to_u64())
     for art in [FLAME, DROP, SPARK, SHIELD, BIG_HEART, DASH_ICON, BLAST_ICON, SLOW_ICON, SWORD_ICON, BOW_ICON, STAFF_ICON, DAGGER_ICON] { check_art(art, FLAME_W.to_u64()) }
+    check_art(SHAMAN, SHAMAN_W.to_u64())
+    check_art(BOTTLE, BOTTLE_W.to_u64())
     assert FONT.len() == (36 + MARKS.len()) * 5
 }
 

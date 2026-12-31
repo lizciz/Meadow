@@ -135,10 +135,10 @@ priv fn text_mid(mut px: [u32], s: str, y: i32, size: i32, rgb: u32) {
 }
 
 @derive(Copy)
-priv struct Cam { x: i32, y: i32 }
+pub struct Cam { x: i32, y: i32 }
 
 /// Whole-pixel camera, so scenery and characters never shimmer against each other.
-priv fn Cam.of(g: Game) -> Cam {
+pub fn Cam.of(g: Game) -> Cam {
     let shake: f32 = if g.shake > 0.0 { std.f32.sin(g.shake * 90.0) * 2.0 } else { 0.0 }
     Cam {
         x: std.f32.floor(g.x - CX + shake).to_i32()
@@ -146,8 +146,8 @@ priv fn Cam.of(g: Game) -> Cam {
     }
 }
 
-priv fn Cam.sx(c: Cam, x: f32) -> i32 { std.f32.floor(x).to_i32() - c.x }
-priv fn Cam.sy(c: Cam, y: f32) -> i32 { std.f32.floor(y * TILT).to_i32() - c.y }
+pub fn Cam.sx(c: Cam, x: f32) -> i32 { std.f32.floor(x).to_i32() - c.x }
+pub fn Cam.sy(c: Cam, y: f32) -> i32 { std.f32.floor(y * TILT).to_i32() - c.y }
 
 priv fn noise(cx: i32, cy: i32, seed: u32) -> i32 { (hash2(cx, cy, seed ^ 77) & 255).to_i32() }
 
@@ -916,13 +916,14 @@ pub fn draw(g: Game, mut px: [u32]) {
     }
     for p in g.puddles { draw_puddle(mut px, p, cam) }
     for e in g.enemies { draw_threat(mut px, e, cam) }
+    for l in g.lobs { draw_warning(mut px, cam.sx(l.x), cam.sy(l.y), l.r, l.done()) }
     draw_aura(mut px, g, cam.sx(g.x), cam.sy(g.y))
     draw_landing(mut px, g, cam)
     for at in 0..g.enemies.len() {
         let e: Enemy = g.enemies[at]
         let x: i32 = cam.sx(e.x)
         let y: i32 = cam.sy(e.y)
-        let r: i32 = match e.kind { .King => 19, .Brute => 13, .Mite => 3, .Boar | .Snail => 9, .Orc => 11, .Spitter | .Beetle => 8, _ => 6 }
+        let r: i32 = match e.kind { .King => 19, .Shaman => 17, .Brute => 13, .Mite => 3, .Boar | .Snail => 9, .Orc => 11, .Spitter | .Beetle => 8, _ => 6 }
         let r: i32 = (r.to_f32() * e.size).to_i32()
         if e.champion { draw_glory(mut px, e, x, y) }
         if !e.hidden() { oval(mut px, x, y, r, r / 2, 0x10261f, 90) }
@@ -959,7 +960,7 @@ pub fn draw(g: Game, mut px: [u32]) {
             .Hero => draw_hero(mut px, g, i.x, i.y)
             .Enemy(at) => {
                 let e: Enemy = g.enemies[at]
-                if e.kind is .King { draw_king(mut px, g.boss, e, i.x, i.y) } else { draw_enemy(mut px, e, i.x, i.y, g.x < e.x) }
+                if e.kind is .King { draw_king(mut px, g.boss, e, i.x, i.y) } else if e.is_boss() { draw_boss(mut px, g, e, i.x, i.y) } else { draw_enemy(mut px, e, i.x, i.y, g.x < e.x) }
                 if e.stun > 0.0 || (e.kind is .Boar && e.stage is .Recover) { draw_stars(mut px, e, i.x, i.y) }
                 draw_wounds(mut px, e, i.x, i.y)
                 draw_ailments(mut px, e, i.x, i.y - (if e.kind is .King { (g.boss.height() * 75.0).to_i32() } else { 0 }))
@@ -980,6 +981,7 @@ pub fn draw(g: Game, mut px: [u32]) {
     draw_orbiters(mut px, g, cam)
     for b in g.booms { draw_boom(mut px, b, cam) }
     for b in g.balls { draw_ball(mut px, b, cam, g.ticks) }
+    for l in g.lobs { draw_lob(mut px, l, cam) }
     for s in g.shots { draw_shot(mut px, g, s, cam) }
     for b in g.bolts { draw_bolt(mut px, b, cam, g.ticks) }
     for s in g.sparks {
@@ -1197,8 +1199,8 @@ pub fn special_tag(i: u64) -> str {
 
 /// The reward for a boss: a few of the specials, side by side.
 priv fn draw_gifts(mut px: [u32], g: Game) {
-    text_mid(mut px, "THE KING IS DEAD", 8, 2, 0xf4e3a1)
-    text_mid(mut px, "TAKE ONE OF HIS POWERS", 24, 1, 0xffffff)
+    text_mid(mut px, "THE ${g.boss.kind.title()} IS DEAD", 8, 2, 0xf4e3a1)
+    text_mid(mut px, "TAKE ONE OF ITS POWERS", 24, 1, 0xffffff)
     let n: u64 = g.gifts.len()
     for k in 0..n {
         let i: u64 = g.gifts[k]

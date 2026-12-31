@@ -1,0 +1,132 @@
+/// Every boss but the king, who has `boss.blood`: which one comes, and how each fights.
+///
+/// Wave 5 is always the king. After that a random one you haven't met comes, until you have met them all. They
+/// share the rhythm of all enemies (roam, wind up, strike, recover), and `Recover` is always the moment to hit back.
+namespace meadow
+
+/// Picks the boss for this wave.
+pub fn choose_boss(mut g: Game) -> Kind {
+    if g.wave <= BOSS_EVERY { g.met = [.King]; return .King }
+    let left: Vec<Kind> = unmet(g)
+    if left.len() == 0 {
+        // Everyone has been here. Start over, but not with the one who just left.
+        let last: Kind = if g.met.len() > 0 { g.met[g.met.len() - 1] } else { .King }
+        g.met = [last]
+        left = unmet(g)
+    }
+    if left.len() == 0 { return .King }
+    let kind: Kind = left[roll_index(mut g, left.len())]
+    g.met.push(kind)
+    kind
+}
+
+/// Bosses that may come by now and haven't yet.
+priv fn unmet(g: Game) -> Vec<Kind> {
+    let left: Vec<Kind> = []
+    for k in KINDS { if k.is_boss() && k.breed().from <= g.wave && !g.met.contains(k) { left.push(k) } }
+    left
+}
+
+/// How far along the bosses are: 0 on wave 10, then one more every time. Decides how much each throws at you.
+pub fn boss_level(wave: u32) -> u32 { if wave < BOSS_EVERY * 3 { 0 } else { wave / BOSS_EVERY - 2 } }
+
+// Things thrown at a marked spot.
+
+@derive(Copy, Eq, Show)
+pub enum Cargo {
+    /// Breaks into a pool of poison.
+    Bottle
+}
+
+/// Something on its way to a marked spot, `left` seconds from landing.
+@derive(Copy)
+pub struct Lob {
+    pub cargo: Cargo
+    pub x0: f32
+    pub y0: f32
+    pub x: f32
+    pub y: f32
+    pub r: f32
+    pub left: f32
+    pub full: f32
+    pub from: Kind
+}
+
+/// How far along it is, 0..1.
+pub fn Lob.done(l: Lob) -> f32 { std.f32.clamp(1.0 - l.left / l.full, 0.0, 1.0) }
+
+pub fn run_lobs(mut g: Game) {
+    let i: u64 = 0
+    while i < g.lobs.len() {
+        g.lobs[i].left -= DT * g.pace()
+        if g.lobs[i].left > 0.0 { i += 1; continue }
+        let l: Lob = g.lobs[i]
+        let last: u64 = g.lobs.len() - 1
+        g.lobs[i] = g.lobs[last]
+        g.lobs.truncate(last)
+        match l.cargo { .Bottle => break_bottle(mut g, l) }
+        if g.is_over() { return }
+    }
+}
+
+// The Shaman Orc: slow, but his bottles turn the meadow into poison. While he stirs the next brew he stands still.
+
+pub const BOTTLE_TIME: f32 = 1.1
+pub const POOL_RADIUS: f32 = 34.0
+pub const POOL_TIME: f32 = 10.0
+/// Most of his pools at once, so there is always somewhere to stand.
+pub const MAX_POOLS: u64 = 6
+pub const STIR_TIME: f32 = 2.0
+
+/// Bottles in one go.
+pub fn bottles_in(wave: u32) -> u32 { std.num.min(3, 1 + boss_level(wave)) }
+
+priv fn break_bottle(mut g: Game, l: Lob) {
+    g.say(SMASH)
+    burst(mut g, l.x, l.y, 14, 0xc77dff)
+    burst(mut g, l.x, l.y, 5, 0xe9f6ff)
+    let pools: u64 = 0
+    let driest: Option<u64> = .None
+    for i in 0..g.puddles.len() {
+        if !(g.puddles[i].from is .Shaman) { continue }
+        pools += 1
+        if driest is .Some(d) { if g.puddles[i].life < g.puddles[d].life { driest = .Some(i) } } else { driest = .Some(i) }
+    }
+    if pools >= MAX_POOLS && driest is .Some(d) { g.puddles[d].life = 0.0 }
+    spill(mut g, l.x, l.y, l.r, POOL_TIME, .Shaman)
+}
+
+/// One at you, one where you are heading, and one that keeps you guessing.
+priv fn throw_bottles(mut g: Game, e: Enemy) {
+    g.say(THROW)
+    for k in 0..bottles_in(g.wave) {
+        let a: f32 = roll(mut g) * std.f32.TAU
+        let (ox, oy): (f32, f32) = match k {
+            0 => (0.0, 0.0)
+            1 => (g.step_x * BOTTLE_TIME, g.step_y * BOTTLE_TIME)
+            _ => (std.f32.cos(a) * 70.0, std.f32.sin(a) * 70.0)
+        }
+        let time: f32 = BOTTLE_TIME + k.to_f32() * 0.18
+        g.lobs.push(Lob { cargo: .Bottle, x0: e.x, y0: e.y, x: g.x + ox, y: g.y + oy, r: POOL_RADIUS, left: time, full: time, from: .Shaman })
+    }
+}
+
+priv fn shaman(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, speed: f32) -> (f32, f32) {
+    let done: bool = e.left <= 0.0
+    match e.stage {
+        .Roam => {
+            if e.wait <= 0.0 && d < 190.0 { e.go(.WindUp, 0.6); g.say(GRUNT) }
+            (dx * speed, dy * speed)
+        }
+        .WindUp => { if done { throw_bottles(mut g, e); e.go(.Recover, STIR_TIME) }; (0.0, 0.0) }
+        _ => { if done { e.go(.Roam, 0.0); e.wait = 1.8 }; (0.0, 0.0) }
+    }
+}
+
+/// What a boss does this tick; see `steer`.
+pub fn steer_boss(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, speed: f32) -> (f32, f32) {
+    match e.kind {
+        .Shaman => shaman(mut g, mut e, dx, dy, d, speed)
+        _ => (dx * speed, dy * speed)
+    }
+}
