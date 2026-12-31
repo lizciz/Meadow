@@ -123,10 +123,140 @@ priv fn shaman(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, speed: f32) 
     }
 }
 
+// The Rhino Beetle: one heavy charge you see coming. It turns slowly, so step around it. Afterwards its shell stands
+// open and its armor is gone.
+
+pub const RHINO_SPEED: f32 = 280.0
+/// A charge goes right across the screen.
+pub const RHINO_RUN: f32 = 390.0
+pub const RHINO_WARN: f32 = 0.75
+/// Degrees it turns per second: at first, and between two charges in a row.
+pub const RHINO_TURN: f32 = 75.0
+pub const RHINO_SPIN: f32 = 260.0
+pub const RHINO_TIRED: f32 = 1.8
+pub const RHINO_STUNNED: f32 = 3.2
+
+/// Charges in a row.
+pub fn charges_in(wave: u32) -> u32 { std.num.min(3, 1 + boss_level(wave)) }
+
+/// Whether a rock lies right in front of something at (`x`, `y`) heading for (`ux`, `uy`). Trees it just runs over.
+priv fn rock_ahead(x: f32, y: f32, ux: f32, uy: f32, seed: u32) -> bool {
+    let cx: i32 = cell_of(x)
+    let cy: i32 = cell_of(y)
+    for j in cy - 1..cy + 2 {
+        for i in cx - 1..cx + 2 {
+            if prop_at(i, j, seed) is .Some(p) {
+                let dx: f32 = p.x - x
+                let dy: f32 = p.y - y
+                if p.kind is .Rock && dx * ux + dy * uy > 0.0 && length(dx, dy) < p.r + 15.0 { return true }
+            }
+        }
+    }
+    false
+}
+
+/// `to_x` and `to_y` are where it faces.
+priv fn rhino(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, speed: f32, pace: f32) -> (f32, f32) {
+    let done: bool = e.left <= 0.0
+    match e.stage {
+        .Roam => {
+            if e.to_x == 0.0 && e.to_y == 0.0 { e.to_x = dx; e.to_y = dy }
+            let facing: f32 = std.f32.atan2(e.to_y, e.to_x)
+            let off: f32 = turn_between(facing, std.f32.atan2(dy, dx))
+            let most: f32 = (if g.boss.n > 0 { RHINO_SPIN } else { RHINO_TURN }) * std.f32.PI / 180.0 * DT * pace
+            let a: f32 = facing + std.f32.clamp(off, 0.0 - most, most)
+            e.to_x = std.f32.cos(a)
+            e.to_y = std.f32.sin(a)
+            if d < 230.0 { g.say(STOMP) }
+            if e.wait <= 0.0 && d < 230.0 && std.f32.abs(off) < 0.1 {
+                if g.boss.n == 0 { g.boss.n = charges_in(g.wave) }
+                e.go(.WindUp, RHINO_WARN)
+                g.say(SQUEAL)
+            }
+            // It only walks when you are far off; close by it turns on the spot.
+            if d > 170.0 { (e.to_x * speed, e.to_y * speed) } else { (0.0, 0.0) }
+        }
+        .WindUp => { if done { e.go(.Strike, RHINO_RUN / RHINO_SPEED); g.say(ROAR) }; (0.0, 0.0) }
+        .Strike => {
+            g.say(STOMP)
+            g.shake = std.f32.max(g.shake, 0.05)
+            if rock_ahead(e.x, e.y, e.to_x, e.to_y, g.seed) {
+                g.boss.n = 0
+                e.go(.Recover, RHINO_STUNNED)
+                g.say(BONK)
+                g.shake = 0.35
+                burst(mut g, e.x + e.to_x * 20.0, e.y + e.to_y * 20.0, 24, 0xc3c9d1)
+                return (0.0, 0.0)
+            }
+            if done {
+                g.boss.n -= 1
+                if g.boss.n > 0 { e.go(.Roam, 0.0); e.wait = 0.25 } else { e.go(.Recover, RHINO_TIRED) }
+            }
+            (e.to_x * RHINO_SPEED * pace, e.to_y * RHINO_SPEED * pace)
+        }
+        .Recover => { if done { e.go(.Roam, 0.0); e.wait = 1.6 }; (0.0, 0.0) }
+    }
+}
+
+// The Giant Bat: many quick charges. It flies off to the side, dives at you again and again, then lands, dizzy.
+
+pub const DIVE_SPEED: f32 = 330.0
+pub const DIVE_RUN: f32 = 280.0
+pub const DIVE_WARN: f32 = 0.38
+pub const DIZZY_TIME: f32 = 2.6
+/// Seconds it flutters around you before it flies off.
+priv const FLUTTER: f32 = 2.6
+
+/// Dives in a row, at random: 2 to 5, and more often many as it comes back.
+priv fn dives(mut g: Game) -> u32 { 2 + roll_index(mut g, std.num.min(4, 2 + boss_level(g.wave)).to_u64()).to_u32() }
+
+/// Gets ready to dive, not quite straight at you.
+priv fn aim_dive(mut g: Game, mut e: Enemy, dx: f32, dy: f32) {
+    let off: f32 = roll(mut g) * 0.4 - 0.2
+    e.to_x = dx * std.f32.cos(off) - dy * std.f32.sin(off)
+    e.to_y = dx * std.f32.sin(off) + dy * std.f32.cos(off)
+    e.go(.WindUp, DIVE_WARN)
+}
+
+priv fn giant_bat(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, speed: f32, pace: f32) -> (f32, f32) {
+    let done: bool = e.left <= 0.0
+    match e.stage {
+        // Off to the edge of the view.
+        .Roam if g.boss.n > 0 => {
+            if done || std.f32.abs(dx * d) > VIEW_W - 30.0 || std.f32.abs(dy * d) > VIEW_H - 40.0 { aim_dive(mut g, mut e, dx, dy) }
+            (0.0 - dx * 210.0 * pace, 0.0 - dy * 210.0 * pace)
+        }
+        .Roam => {
+            if e.wait <= 0.0 && d < 200.0 {
+                let n: u32 = dives(mut g)
+                g.boss.n = n
+                e.left = 1.2
+                g.say(SCREECH)
+            }
+            let weave: f32 = std.f32.sin(e.t * 4.0) * 50.0 * pace
+            (dx * speed - dy * weave, dy * speed + dx * weave)
+        }
+        .WindUp => { if done { e.go(.Strike, DIVE_RUN / DIVE_SPEED); g.say(LEAP) }; (0.0, 0.0) }
+        .Strike => {
+            if done {
+                g.boss.n -= 1
+                if g.boss.n % 2 == 1 && g.enemies.len() < MAX_ENEMIES {
+                    g.enemies.push(Enemy { kind: .Bat, x: e.x, y: e.y, hp: hp_in(.Bat, g.wave) })
+                }
+                if g.boss.n > 0 { aim_dive(mut g, mut e, dx, dy) } else { e.go(.Recover, DIZZY_TIME); g.say(BONK) }
+            }
+            (e.to_x * DIVE_SPEED * pace, e.to_y * DIVE_SPEED * pace)
+        }
+        .Recover => { if done { e.go(.Roam, 0.0); e.wait = FLUTTER }; (0.0, 0.0) }
+    }
+}
+
 /// What a boss does this tick; see `steer`.
-pub fn steer_boss(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, speed: f32) -> (f32, f32) {
+pub fn steer_boss(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, speed: f32, pace: f32) -> (f32, f32) {
     match e.kind {
         .Shaman => shaman(mut g, mut e, dx, dy, d, speed)
+        .Rhino => rhino(mut g, mut e, dx, dy, d, speed, pace)
+        .GiantBat => giant_bat(mut g, mut e, dx, dy, d, speed, pace)
         _ => (dx * speed, dy * speed)
     }
 }

@@ -6,10 +6,10 @@
 namespace meadow
 
 @derive(Copy, Eq, Show)
-pub enum Kind { Slime, Bat, Brute, King, Mite, Boar, Spitter, Snail, Orc, Ghost, Beetle, Shaman }
+pub enum Kind { Slime, Bat, Brute, King, Mite, Boar, Spitter, Snail, Orc, Ghost, Beetle, Shaman, Rhino, GiantBat }
 
 /// Every kind, in the order of `ENEMIES`.
-pub const KINDS: [Kind; 12] = [.Slime, .Bat, .Brute, .King, .Mite, .Boar, .Spitter, .Snail, .Orc, .Ghost, .Beetle, .Shaman]
+pub const KINDS: [Kind; 14] = [.Slime, .Bat, .Brute, .King, .Mite, .Boar, .Spitter, .Snail, .Orc, .Ghost, .Beetle, .Shaman, .Rhino, .GiantBat]
 
 @derive(Copy)
 pub struct Breed {
@@ -39,7 +39,7 @@ pub struct Breed {
     pub boss: bool = false
 }
 
-pub const ENEMIES: [Breed; 12] = [
+pub const ENEMIES: [Breed; 14] = [
     Breed { hp: 20.0, damage: 20.0, speed: 30.0, radius: 7.0, often: 8.0, color: 0x7ddc5a },
     Breed { hp: 10.0, damage: 15.0, speed: 50.0, radius: 6.0, points: 2, from: 2, often: 5.0, color: 0xa77be0 },
     Breed { hp: 60.0, damage: 35.0, speed: 21.0, radius: 13.0, give: 0.45, points: 5, from: 4, cost: 5, often: 2.5, luck: 5.0, color: 0xe8638c },
@@ -53,6 +53,8 @@ pub const ENEMIES: [Breed; 12] = [
     Breed { hp: 24.0, damage: 18.0, speed: 28.0, radius: 8.0, armor: 10.0, give: 0.6, points: 3, from: 9, cost: 4, group: 2, more: 2, often: 2.5, color: 0x6f82a8 },
     // Bosses. `from` is the first wave they may come in.
     Breed { hp: 300.0, damage: 35.0, speed: 20.0, radius: 17.0, armor: 4.0, give: 0.06, points: 60, from: 10, color: 0x8a5cc0, boss: true },
+    Breed { hp: 240.0, damage: 42.0, speed: 26.0, radius: 21.0, armor: 14.0, give: 0.03, points: 60, from: 10, color: 0xb5493c, boss: true },
+    Breed { hp: 210.0, damage: 30.0, speed: 44.0, radius: 15.0, give: 0.1, points: 60, from: 15, color: 0x8359c0, boss: true },
 ]
 
 pub const BOAR_SPEED: f32 = 230.0
@@ -175,7 +177,7 @@ pub fn spill(mut g: Game, x: f32, y: f32, r: f32, time: f32, from: Kind) {
 }
 
 pub fn Kind.breed(k: Kind) -> Breed {
-    let ix: u64 = match k { .Slime => 0, .Bat => 1, .Brute => 2, .King => 3, .Mite => 4, .Boar => 5, .Spitter => 6, .Snail => 7, .Orc => 8, .Ghost => 9, .Beetle => 10, .Shaman => 11 }
+    let ix: u64 = match k { .Slime => 0, .Bat => 1, .Brute => 2, .King => 3, .Mite => 4, .Boar => 5, .Spitter => 6, .Snail => 7, .Orc => 8, .Ghost => 9, .Beetle => 10, .Shaman => 11, .Rhino => 12, .GiantBat => 13 }
     ENEMIES[ix]
 }
 
@@ -207,6 +209,16 @@ pub fn Enemy.is_great(e: Enemy) -> bool { e.is_boss() || e.champion }
 pub fn Enemy.hammer_radius(e: Enemy) -> f32 { ORC_RADIUS * (if e.champion { 1.25 } else { 1.0 }) }
 pub fn Enemy.hammer_warn(e: Enemy) -> f32 { ORC_WARN * (if e.champion { 1.2 } else { 1.0 }) }
 
+/// How far it charges along the lane marked on the ground, and half the width of that; nothing for those who don't.
+pub fn Enemy.lane(e: Enemy) -> Option<(f32, f32)> {
+    match e.kind {
+        .Boar => .Some((e.run_length(), 7.0 * e.size))
+        .Rhino => .Some((RHINO_RUN, 21.0))
+        .GiantBat => .Some((DIVE_RUN, 2.0))
+        _ => .None
+    }
+}
+
 /// How far a boar charges.
 pub fn Enemy.run_length(e: Enemy) -> f32 { BOAR_RUN * (if e.champion { 1.4 } else { 1.0 }) }
 
@@ -219,7 +231,7 @@ pub fn stagger(mut g: Game, i: u64, time: f32) {
 pub fn Kind.points(k: Kind) -> u32 { k.breed().points }
 
 /// Whether it is in the air, where trees and rocks don't matter.
-pub fn Kind.flies(k: Kind) -> bool { k is .Bat | .Ghost }
+pub fn Kind.flies(k: Kind) -> bool { k is .Bat | .Ghost | .GiantBat }
 
 /// Whether it gets about by hopping.
 pub fn Kind.hops(k: Kind) -> bool { k is .Slime | .Brute | .King }
@@ -227,7 +239,7 @@ pub fn Kind.hops(k: Kind) -> bool { k is .Slime | .Brute | .King }
 /// Health lost by bumping into it. Boars and orcs save their strength for the real attack.
 pub fn Enemy.touch(e: Enemy) -> f32 {
     match e.kind {
-        .Boar => if e.stage is .Strike { e.damage() } else { e.damage() * 0.5 }
+        .Boar | .Rhino | .GiantBat => if e.stage is .Strike { e.damage() } else { e.damage() * 0.5 }
         .Orc => e.damage() * 0.5
         .Ghost => if e.hidden() { 0.0 } else { e.damage() }
         _ => e.damage()
@@ -247,7 +259,11 @@ pub fn Game.can_target(g: Game, e: Enemy) -> bool { g.can_hit(e) && !e.hidden() 
 pub fn Game.full_hp(g: Game, e: Enemy) -> f32 { if e.full > 0.0 { e.full } else { hp_in(e.kind, g.wave) } }
 
 /// What `e` takes off every hit now.
-pub fn Game.armor_of(g: Game, e: Enemy) -> f32 { e.kind.breed().armor * e.might() * (1.0 + HARDER * e.kind.waves_since(g.wave)) }
+pub fn Game.armor_of(g: Game, e: Enemy) -> f32 {
+    // Worn out, the beetle's shell stands open.
+    if e.kind is .Rhino && e.stage is .Recover { return 0.0 }
+    e.kind.breed().armor * e.might() * (1.0 + HARDER * e.kind.waves_since(g.wave))
+}
 
 // How waves get harder: a bigger budget, spent faster, on tougher kinds. Each enemy also gets a little
 // stronger every wave, always by the same amount, just as your upgrades add the same each time. If one
@@ -532,7 +548,7 @@ priv fn steer(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, pace: f32) ->
             .Strike => { if done { e.go(.Recover, 1.2) }; (e.to_x * 200.0 * pace, e.to_y * 200.0 * pace) }
             .Recover => { if done { e.go(.Roam, 0.0); e.wait = 2.0 }; (0.0, 0.0) }
         }
-        _ => if e.is_boss() { steer_boss(mut g, mut e, dx, dy, d, speed) } else { (dx * speed, dy * speed) }
+        _ => if e.is_boss() { steer_boss(mut g, mut e, dx, dy, d, speed, pace) } else { (dx * speed, dy * speed) }
     }
 }
 
@@ -615,7 +631,7 @@ pub fn move_enemies(mut g: Game) {
         }
         let nx: f32 = e.x + vx * DT
         let ny: f32 = e.y + vy * DT
-        let (x, y): (f32, f32) = if e.kind.flies() { (nx, ny) } else { collide(nx, ny, r * 0.7, g.seed) }
+        let (x, y): (f32, f32) = if e.kind.flies() || e.kind is .Rhino { (nx, ny) } else { collide(nx, ny, r * 0.7, g.seed) }
         if charging && (x != nx || y != ny) {
             // Head first into a tree.
             e.go(.Recover, 1.5)

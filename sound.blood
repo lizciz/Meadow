@@ -62,8 +62,10 @@ pub const CLINK: u64 = 52
 pub const HORN: u64 = 53
 pub const CHAMPION: u64 = 54
 pub const SMASH: u64 = 55
+pub const STOMP: u64 = 56
+pub const SCREECH: u64 = 57
 /// At most 64, because they travel as the bits of one number.
-pub const SOUND_COUNT: u64 = 56
+pub const SOUND_COUNT: u64 = 58
 
 @derive(Copy)
 pub struct Sound {
@@ -76,7 +78,7 @@ pub struct Sound {
     pub varied: bool = false
 }
 
-pub const SOUNDS: [Sound; 56] = [
+pub const SOUNDS: [Sound; 58] = [
     Sound { ms: 170, peak: 0.13, gap: 5, varied: true }
     Sound { ms: 130, peak: 0.26, gap: 4, varied: true }
     Sound { ms: 340, peak: 0.24, gap: 6, varied: true }
@@ -133,6 +135,8 @@ pub const SOUNDS: [Sound; 56] = [
     Sound { ms: 1000, peak: 0.42 }
     Sound { ms: 1100, peak: 0.5 }
     Sound { ms: 480, peak: 0.36, gap: 4, varied: true }
+    Sound { ms: 260, peak: 0.34, gap: 20, varied: true }
+    Sound { ms: 620, peak: 0.34, gap: 10, varied: true }
 ]
 
 /// Notes that a sound should play now, unless it played a moment ago.
@@ -487,6 +491,18 @@ priv fn perform(mut tr: audio.sfx.Track, ix: u64) {
             tr.tap(0, 600.0, 0.3, 70.0, 0.6, 0.0, 0.7)
             tr.glide_tone(ms(90.0), 180.0, 480.0, 170.0, 0.0, 0.0, 0.5)
             tr.sweep(ms(60.0), 380.0, 2200.0, 600.0, 0.9, 0.0, 0.0, 0.6)
+        }
+        STOMP => {
+            tr.sub_lock(0, 130.0, 42.0, 200.0, 1.2)
+            tr.tap(0, 240.0, 0.25, 110.0, 0.6, 0.0, 0.8)
+            tr.brush(ms(10.0), 140.0, 700.0, 0.0, 0.6)
+        }
+        SCREECH => {
+            // Thin voices tumbling down, with wings behind them.
+            tr.glide_tone(0, 420.0, 1900.0, 820.0, 0.0, 0.0, 0.6)
+            tr.glide_tone(ms(15.0), 430.0, 2050.0, 760.0, 0.0, 0.0, 0.5)
+            tr.glide_tone(ms(60.0), 400.0, 1200.0, 480.0, 0.0, 0.0, 0.4)
+            tr.sweep(ms(80.0), 520.0, 2600.0, 500.0, 1.1, 0.0, 0.0, 0.7)
         }
         _ => ()
     }

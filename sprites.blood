@@ -28,9 +28,9 @@ pub fn ink(c: u8, kind: Kind) -> u32 {
         'V' => 0x7d66c9
         'm' => 0xc3c9d1
         'M' => 0x7d8492
-        '1' => match kind { .Slime => 0x3f9a45, .Bat => 0x5b3d91, .Brute => 0xa3315f, .King => 0x2a5f9e, .Mite => 0x9a4a1e, .Boar => 0x6e4426, .Spitter => 0x8f7a1e, .Snail => 0x6f8a2e, .Orc => 0x3a5c30, .Ghost => 0x8fa9c4, .Beetle => 0x3f4c68, .Shaman => 0x3a5c30 }
-        '2' => match kind { .Slime => 0x6cc551, .Bat => 0x8359c0, .Brute => 0xd64d7f, .King => 0x4f9be0, .Mite => 0xe79b2f, .Boar => 0x9a6840, .Spitter => 0xd6b83c, .Snail => 0xa3c957, .Orc => 0x5e8f4a, .Ghost => 0xb8cfe4, .Beetle => 0x6f82a8, .Shaman => 0x5e8f4a }
-        '3' => match kind { .Slime => 0xc4f08a, .Bat => 0xb795ea, .Brute => 0xf7a1bd, .King => 0xb8e4ff, .Mite => 0xffd98a, .Boar => 0xe0a58a, .Spitter => 0xf5e79a, .Snail => 0xc79be8, .Orc => 0x8fbf6a, .Ghost => 0xf0f7ff, .Beetle => 0xc3d2ee, .Shaman => 0x8fbf6a }
+        '1' => match kind { .Slime => 0x3f9a45, .Bat => 0x5b3d91, .Brute => 0xa3315f, .King => 0x2a5f9e, .Mite => 0x9a4a1e, .Boar => 0x6e4426, .Spitter => 0x8f7a1e, .Snail => 0x6f8a2e, .Orc => 0x3a5c30, .Ghost => 0x8fa9c4, .Beetle => 0x3f4c68, .Shaman => 0x3a5c30, .Rhino => 0x5a2320, .GiantBat => 0x3b2766 }
+        '2' => match kind { .Slime => 0x6cc551, .Bat => 0x8359c0, .Brute => 0xd64d7f, .King => 0x4f9be0, .Mite => 0xe79b2f, .Boar => 0x9a6840, .Spitter => 0xd6b83c, .Snail => 0xa3c957, .Orc => 0x5e8f4a, .Ghost => 0xb8cfe4, .Beetle => 0x6f82a8, .Shaman => 0x5e8f4a, .Rhino => 0x9c3f35, .GiantBat => 0x6a45a8 }
+        '3' => match kind { .Slime => 0xc4f08a, .Bat => 0xb795ea, .Brute => 0xf7a1bd, .King => 0xb8e4ff, .Mite => 0xffd98a, .Boar => 0xe0a58a, .Spitter => 0xf5e79a, .Snail => 0xc79be8, .Orc => 0x8fbf6a, .Ghost => 0xf0f7ff, .Beetle => 0xc3d2ee, .Shaman => 0x8fbf6a, .Rhino => 0xe08a6a, .GiantBat => 0xb795ea }
         _ => 0xff00ff
     }
 }

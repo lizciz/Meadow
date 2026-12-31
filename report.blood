@@ -84,10 +84,11 @@ priv fn steer_bot(g: Game) -> u32 {
                 let gap: f32 = length(e.x - x, e.y - y) - e.radius() - 5.0
                 if gap < shy && !e.hidden() { bad += 1.5 * (1.0 - std.f32.max(gap, 0.0) / shy) + (if gap < 3.0 { 1.5 } else { 0.0 }) }
                 if e.kind is .Orc && e.stage is .WindUp && length(e.to_x - x, e.to_y - y) < e.hammer_radius() + 4.0 { bad += 6.0 }
-                if e.kind is .Boar && e.stage is .WindUp | .Strike {
+                if e.stage is .WindUp | .Strike && e.lane() is .Some((long, half)) {
                     let along: f32 = (x - e.x) * e.to_x + (y - e.y) * e.to_y
                     let across: f32 = std.f32.abs((x - e.x) * e.to_y - (y - e.y) * e.to_x)
-                    if along > 0.0 && along < e.run_length() + 10.0 && across < e.radius() + 8.0 { bad += 4.0 }
+                    let wide: f32 = std.f32.max(half, e.radius()) + 8.0
+                    if along > 0.0 && along < long + 10.0 && across < wide { bad += 4.0 + (wide - across) * 0.05 }
                 }
             }
             if g.boss.act is .Leap && length(g.boss.to_x - x, g.boss.to_y - y) < SLAM_RADIUS + 6.0 { bad += 6.0 }

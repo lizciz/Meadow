@@ -395,16 +395,26 @@ priv fn draw_warning(mut px: [u32], x: i32, y: i32, r: f32, done: f32) {
     if inner > 2.0 { disc(mut px, x, y, inner, 0xff4d5e, 90) }
 }
 
+priv fn rect_faint(mut px: [u32], x: i32, y: i32, a: u32) {
+    for j in 0i32..2 { for i in 0i32..2 { blend(mut px, x + i, y + j, 0xff4d5e, a) } }
+}
+
 /// What an enemy's attack is about to do, drawn on the ground.
 priv fn draw_threat(mut px: [u32], e: Enemy, cam: Cam) {
     if !(e.stage is .WindUp) { return }
     if e.kind is .Orc { draw_warning(mut px, cam.sx(e.to_x), cam.sy(e.to_y), e.hammer_radius(), 1.0 - e.left / e.hammer_warn()) }
-    if e.kind is .Boar {
-        let done: f32 = 1.0 - e.left / BOAR_WARN
-        for k in 0i32..(e.run_length() / 4.0).to_i32() {
+    if e.lane() is .Some((long, half)) {
+        let full: f32 = match e.kind { .Rhino => RHINO_WARN, .GiantBat => DIVE_WARN, _ => BOAR_WARN }
+        let done: f32 = 1.0 - e.left / full
+        for k in 0i32..(long / 4.0).to_i32() {
             let r: f32 = 12.0 + k.to_f32() * 4.0
-            let a: u32 = if r / e.run_length() < done { 220 } else { 90 }
-            for side in [-7.0f32 * e.size, 7.0f32 * e.size] {
+            let a: u32 = if r / long < done { 240 } else { 120 }
+            // A wide lane is tinted, so you see how wide it is.
+            for j in 0i32..(if half > 15.0 { (half / 2.0).to_i32() } else { 0 }) {
+                let side: f32 = j.to_f32() * 4.0 - half + (k % 2).to_f32() * 2.0
+                rect_faint(mut px, cam.sx(e.x + e.to_x * r - e.to_y * side), cam.sy(e.y + e.to_y * r + e.to_x * side), a / 3)
+            }
+            for side in [0.0 - half, half] {
                 let x: i32 = cam.sx(e.x + e.to_x * r - e.to_y * side)
                 let y: i32 = cam.sy(e.y + e.to_y * r + e.to_x * side)
                 blend(mut px, x, y, 0xff4d5e, a)
@@ -923,7 +933,7 @@ pub fn draw(g: Game, mut px: [u32]) {
         let e: Enemy = g.enemies[at]
         let x: i32 = cam.sx(e.x)
         let y: i32 = cam.sy(e.y)
-        let r: i32 = match e.kind { .King => 19, .Shaman => 17, .Brute => 13, .Mite => 3, .Boar | .Snail => 9, .Orc => 11, .Spitter | .Beetle => 8, _ => 6 }
+        let r: i32 = match e.kind { .King => 19, .GiantBat => 15, .Rhino => 24, .Shaman => 17, .Brute => 13, .Mite => 3, .Boar | .Snail => 9, .Orc => 11, .Spitter | .Beetle => 8, _ => 6 }
         let r: i32 = (r.to_f32() * e.size).to_i32()
         if e.champion { draw_glory(mut px, e, x, y) }
         if !e.hidden() { oval(mut px, x, y, r, r / 2, 0x10261f, 90) }
@@ -961,7 +971,7 @@ pub fn draw(g: Game, mut px: [u32]) {
             .Enemy(at) => {
                 let e: Enemy = g.enemies[at]
                 if e.kind is .King { draw_king(mut px, g.boss, e, i.x, i.y) } else if e.is_boss() { draw_boss(mut px, g, e, i.x, i.y) } else { draw_enemy(mut px, e, i.x, i.y, g.x < e.x) }
-                if e.stun > 0.0 || (e.kind is .Boar && e.stage is .Recover) { draw_stars(mut px, e, i.x, i.y) }
+                if e.stun > 0.0 || (e.kind is .Boar | .Rhino | .GiantBat && e.stage is .Recover) { draw_stars(mut px, e, i.x, i.y) }
                 draw_wounds(mut px, e, i.x, i.y)
                 draw_ailments(mut px, e, i.x, i.y - (if e.kind is .King { (g.boss.height() * 75.0).to_i32() } else { 0 }))
             }

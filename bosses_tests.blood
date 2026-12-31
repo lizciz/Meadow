@@ -72,3 +72,118 @@ test "a shaman stands still while he stirs" {
     run(mut g, KEY_LEFT, 100)
     assert g.enemies[0].x == x
 }
+
+/// Runs until the boss, enemy 0, is in `stage`.
+priv fn until(mut g: Game, stage: Stage) {
+    let n: u32 = 0
+    while g.enemies[0].stage != stage { g.tick(0); n += 1; assert n < 1200 }
+}
+
+/// Moves the fight to where no rock is near the lane to the left, and nothing solid near you.
+priv fn open_lane(mut g: Game) {
+    for y in 0i32..200 {
+        let clear: bool = true
+        for cx in -8i32..5 { for cy in -1i32..2 {
+            if prop_at(cx, y * 3 + cy, g.seed) is .Some(p) { if p.kind is .Rock || (p.r > 0.0 && cx >= -1 && cx <= 0) { clear = false } }
+        } }
+        if !clear { continue }
+        g.y = (y.to_f32() * 3.0 + 0.5) * CELL
+        g.enemies[0].y = g.y
+        return
+    }
+    assert false
+}
+
+test "the rhino beetle's charge crosses the screen, and can be walked out of" {
+    for keys in [0u32, KEY_UP, KEY_DOWN] {
+        let g = facing_boss(.Rhino, 150.0, 10)
+        open_lane(mut g)
+        until(mut g, .WindUp)
+        let x: f32 = g.enemies[0].x
+        assert g.hp == 100.0
+        run(mut g, keys, 46)
+        while g.enemies[0].stage is .Strike { g.tick(keys) }
+        assert (g.hp < 100.0) == (keys == 0)
+        assert g.enemies[0].stage is .Recover && x - g.enemies[0].x > 350.0
+    }
+}
+
+test "a worn out rhino beetle has no armor" {
+    let g = facing_boss(.Rhino, 150.0, 10)
+    assert g.armor_of(g.enemies[0]) > 10.0
+    g.enemies[0].stage = .Recover
+    assert g.armor_of(g.enemies[0]) == 0.0
+}
+
+test "the rhino beetle turns slowly" {
+    let g = facing_boss(.Rhino, 100.0, 10)
+    g.enemies[0].to_x = 1.0
+    run(mut g, 0, 60)
+    assert g.enemies[0].stage is .Roam && g.enemies[0].to_x < 1.0
+    run(mut g, 0, 100)
+    assert g.enemies[0].stage is .WindUp || g.enemies[0].stage is .Strike
+}
+
+test "a rock stops the rhino beetle, a tree doesn't" {
+    for want in [PropKind.Rock, PropKind.Tree] {
+        let g = facing_boss(.Rhino, 0.0, 10)
+        g.safe = 1000.0
+        let at: Option<Prop> = .None
+        for y in 3i32..90 { for x in 3i32..90 {
+            if prop_at(x, y, g.seed) is .Some(p) { if p.kind == want && at is .None {
+                let alone: bool = true
+                for j in y - 1..y + 2 { for i in x - 2..x + 3 {
+                    if (i != x || j != y) && prop_at(i, j, g.seed) is .Some(q) { if q.r > 0.0 { alone = false } }
+                } }
+                if alone { at = .Some(p) }
+            } }
+        } }
+        let .Some(p) = at else { assert false; return }
+        g.x = p.x + 60.0
+        g.y = p.y
+        g.boss.n = 1
+        g.enemies[0].x = p.x - 60.0
+        g.enemies[0].y = p.y
+        g.enemies[0].to_x = 1.0
+        g.enemies[0].to_y = 0.0
+        g.enemies[0].stage = .Strike
+        g.enemies[0].left = 0.45
+        run(mut g, 0, 20)
+        assert (g.enemies[0].stage is .Recover) == (want is .Rock)
+        if want is .Rock { assert g.enemies[0].x < p.x && g.enemies[0].left > 2.5 } else { assert g.enemies[0].x > p.x }
+    }
+}
+
+test "the giant bat flies off, dives a few times and lands where you can reach it" (seed: u64) {
+    let g = facing_boss(.GiantBat, 60.0, 20)
+    for _ in 0..seed { let _ = roll(mut g) }
+    g.safe = 1000.0
+    let dives: u32 = 0
+    let before: Stage = .Roam
+    while !(g.enemies[0].stage is .Recover) {
+        g.tick(0)
+        let now: Stage = g.enemies[0].stage
+        if now is .Strike && !(before is .Strike) {
+            dives += 1
+            if dives == 1 { assert length(g.enemies[0].x - g.x, g.enemies[0].y - g.y) > 100.0 }
+        }
+        before = now
+    }
+    assert dives >= 2 && dives <= 5 && g.enemies.len().to_u32() == 1 + dives / 2
+    assert length(g.enemies[0].x - g.x, g.enemies[0].y - g.y) < 230.0
+    let (x, y): (f32, f32) = (g.enemies[0].x, g.enemies[0].y)
+    run(mut g, 0, 120)
+    assert g.enemies[0].x == x && g.enemies[0].y == y
+}
+
+test "a dive can be walked out of" {
+    for keys in [0u32, KEY_UP, KEY_DOWN] {
+        let g = facing_boss(.GiantBat, 150.0, 15)
+        g.enemies[0].stage = .WindUp
+        g.enemies[0].left = DIVE_WARN
+        g.enemies[0].to_x = -1.0
+        g.boss.n = 1
+        run(mut g, keys, 80)
+        assert (g.hp < 100.0) == (keys == 0)
+    }
+}

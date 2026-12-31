@@ -18,6 +18,8 @@ pub enum Act { Walk, Crouch, Leap }
 pub struct Boss {
     pub came: bool = false
     pub kind: Kind = .King
+    /// Charges or dives still to come in this attack. The king counts his leaps instead.
+    pub n: u32 = 0
     pub act: Act = .Walk
     /// Seconds left of the current act.
     pub left: f32 = 0.0
@@ -47,7 +49,7 @@ pub fn Boss.height(b: Boss) -> f32 {
 /// What it is called over a health bar.
 pub fn Kind.title(k: Kind) -> view str {
     match k { .Slime => "SLIME", .Bat => "BAT", .Brute => "BRUTE", .King => "SLIME KING", .Mite => "MITE", .Boar => "BOAR", .Spitter => "SPITTER", .Snail => "SNAIL", .Orc => "ORC", .Ghost => "GHOST", .Beetle => "BEETLE"
-        .Shaman => "SHAMAN ORC" }
+        .Shaman => "SHAMAN ORC", .Rhino => "RHINO BEETLE", .GiantBat => "GIANT BAT" }
 }
 
 /// Where the boss is in `Game.enemies`.

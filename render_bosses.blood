@@ -13,6 +13,19 @@ priv fn draw_boss(mut px: [u32], g: Game, e: Enemy, x: i32, y: i32) {
     let flip: bool = g.x < e.x
     match e.kind {
         .Shaman => draw_shaman(mut px, e, x, y, flip)
+        .Rhino => {
+            let shake: i32 = if e.stage is .WindUp { (e.left * 40.0).to_i32() % 2 * 2 - 1 } else { 0 }
+            let bob: i32 = if e.stage is .Recover | .WindUp { 0 } else { (e.t * (if e.stage is .Strike { 20.0 } else { 6.0 })).to_i32() % 2 * 2 }
+            let art: str = if e.stage is .Recover { RHINO_OPEN } else { RHINO }
+            stand(mut px, art, RHINO_W, x + shake, y - bob + 6, e, e.to_x < 0.0)
+        }
+        .GiantBat => {
+            // Wings beat fast in a dive, and lie still once it is down.
+            let down: bool = e.stage is .Recover
+            let beat: bool = (e.t * (if e.stage is .Roam { 7.0 } else { 14.0 })).to_i32() % 2 == 0
+            let lift: i32 = if down { 0 } else { 18 + (std.f32.sin(e.t * 6.0) * 3.0).to_i32() }
+            stand(mut px, if beat && !down { GIANT_BAT_UP } else { GIANT_BAT_DOWN }, GIANT_BAT_W, x, y - lift + 2, e, false)
+        }
         _ => ()
     }
 }
