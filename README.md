@@ -2,8 +2,9 @@
 
 A small 2.5D survival game written in [Blood](https://github.com/anomalyco/blood) and compiled to WebAssembly.
 
-**[Download the game](https://github.com/lizciz/Meadow/releases/latest/download/meadow.html)** and open the file in a
-desktop browser. That one file is the whole game, and it runs offline.
+**[Play it in your browser](https://lizciz.github.io/Meadow/)**, or
+[download it](https://github.com/lizciz/Meadow/releases/latest/download/meadow.html) and open the file. That one file is
+the whole game, and it runs offline. You need a keyboard.
 
 | | |
 |---|---|
@@ -22,7 +23,8 @@ You need [Blood](https://github.com/anomalyco/blood) 0.0.26 and Clang 16 or late
 blood check && blood lint && blood test
 ```
 
-Every push to `main` is tested, built and published as the latest release by `.github/workflows/release.yml`.
+Every push to `main` is tested, built and put online by `.github/workflows/release.yml`. The version is `VERSION` in
+`game.blood`, and you see it on the first screen. A new version also becomes a release, and older ones stay available.
 
 ## Controls
 
