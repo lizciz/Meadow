@@ -251,7 +251,7 @@ test "pickups work: hearts heal, dice add a re-roll" {
     g.pickups.push(Pickup { loot: .Heart, x: 3.0, y: 0.0, life: 5.0 })
     g.pickups.push(Pickup { loot: .Reroll, x: 20.0, y: 0.0, life: 5.0 })
     run(mut g, 0, 20)
-    assert g.hp == 70.0 && g.rerolls == START_REROLLS + 1 && g.pickups.len() == 0
+    assert g.hp == 75.0 && g.rerolls == START_REROLLS + 1 && g.pickups.len() == 0
 }
 
 test "after game over, enter starts again and keeps the best score" {
@@ -651,13 +651,13 @@ test "later waves bring more enemies, each a little stronger" {
     g.safe = 1000.0
     for _ in 0..60 { g.spawn_in = 0.0; g.tick(0) }
     assert g.enemies.len() > 50
-    for e in g.enemies { assert e.hp == hp_in(e.kind, 34) && e.hp > e.kind.max_hp() * 1.4 && e.hp < e.kind.max_hp() * 3.0 }
+    for e in g.enemies { assert e.hp == hp_in(e.kind, 34) && e.hp > e.kind.max_hp() * 1.4 && e.hp < e.kind.max_hp() * 4.5 }
 }
 
 test "enemies gain the same every wave, never more and more" {
-    assert hp_in(.Slime, 1) == 20.0 && hp_in(.Slime, 21) == 40.0 && hp_in(.Slime, 41) == 60.0
+    assert hp_in(.Slime, 1) == 20.0 && hp_in(.Slime, 11) == 40.0 && hp_in(.Slime, 21) == 60.0
     // It counts from the wave a kind first comes in.
-    assert hp_in(.Orc, 13) == 220.0 && hp_in(.Orc, 33) == 440.0
+    assert hp_in(.Orc, 13) == 220.0 && hp_in(.Orc, 23) == 440.0
     assert fierceness(1) == 1.0 && close_to(fierceness(26) - 1.0, (fierceness(51) - 1.0) / 2.0)
     assert king_health(5) == 300.0 && king_health(10) == 600.0 && king_health(20) == 1200.0
 }
@@ -678,6 +678,23 @@ test "even all of a run's cards in damage keep it in the tens" {
     g.enemies[0].hp = 100000.0
     wound(mut g, 0, 5000000.0, true, .Always)
     assert close_to(100000.0 - g.enemies[0].hp, MOST_DAMAGE) && MOST_DAMAGE < 1000.0
+}
+
+test "a new beetle survives one hit of 20" {
+    let g = duel(.Beetle, 30.0, 0.0)
+    wound(mut g, 0, 20.0, false, .Always)
+    assert g.enemies[0].hp == 14.0
+}
+
+test "hearts get rarer as waves grow, so late waves don't drown in them" {
+    assert scarcity(1) == 1.0
+    let last: f32 = 0.0
+    for w in 1u32..41 {
+        // A slime costs 2 and drops hearts with a luck of 1; the others come close to that for what they cost.
+        let hearts: f32 = wave_budget(w).to_f32() / 2.0 * STATS[HEART_CHANCE].base * scarcity(w)
+        assert hearts < 7.0 && (is_boss_wave(w) || is_boss_wave(w - 1) || hearts >= last)
+        last = hearts
+    }
 }
 
 test "a heart waits at least half a minute" {
@@ -770,7 +787,7 @@ test "a beetle's armor stops small hits, but not big ones, fire, poison or bleed
     let g = duel(.Beetle, 30.0, 0.0)
     g.enemies[0].hp = 1000.0
     let lost: f32 = 1000.0
-    for (power, source, want) in [(4.0f32, Source.Always, 1.0f32), (10.0, .Always, 2.5), (30.0, .Always, 22.0), (10.0, .Lightning, 2.5)
+    for (power, source, want) in [(4.0f32, Source.Always, 1.0f32), (10.0, .Always, 2.5), (30.0, .Always, 20.0), (10.0, .Lightning, 2.5)
         (4.0, .Burn, 4.0), (4.0, .Poison, 4.0), (4.0, .Bleed, 4.0)] {
         g.pops = []
         wound(mut g, 0, power, false, source)
@@ -780,7 +797,7 @@ test "a beetle's armor stops small hits, but not big ones, fire, poison or bleed
     assert heard(mut g, CLINK)
     // In later waves it is harder still.
     g.wave = 34
-    assert close_to(g.armor_of(g.enemies[0]), 16.0)
+    assert close_to(g.armor_of(g.enemies[0]), 20.0)
 }
 
 test "armor works against each hit of a double swing" {
@@ -788,7 +805,7 @@ test "armor works against each hit of a double swing" {
     g.stats[ARC] = 720.0
     g.stats[CLEAVE] = 0.0
     g.tick(0)
-    assert close_to(g.enemies[0].hp, 220.0 - 3.0 * 6.0)
+    assert close_to(g.enemies[0].hp, 220.0 - 3.0 * 3.0)
 }
 
 test "regen heals over time, faster with more healing, and stops at the maximum" {
@@ -844,10 +861,10 @@ test "with heart rush, hearts at full health go above it and fade after the rush
     assert g.pickups.len() == 1 && g.hp == 100.0
     grant(mut g, 4)
     run(mut g, 0, 5)
-    assert g.pickups.len() == 0 && g.hp == 120.0 && g.armor() == 4.0
+    assert g.pickups.len() == 0 && g.hp == 125.0 && g.armor() == 4.0
     eat_heart(mut g)
     assert g.hp == 130.0
-    run(mut g, 0, 7 * 60)
+    run(mut g, 0, 11 * 60)
     assert g.hp == 130.0
     run(mut g, 0, 10 * 60)
     assert g.hp == 100.0 && g.armor() == 0.0

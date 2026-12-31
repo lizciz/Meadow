@@ -47,9 +47,9 @@ pub const ENEMIES: [Breed; 11] = [
     Breed { hp: 45.0, damage: 30.0, speed: 34.0, radius: 9.0, armor: 1.0, give: 0.5, points: 5, from: 6, cost: 5, often: 2.5, luck: 2.0, color: 0xb07a4a },
     Breed { hp: 25.0, damage: 15.0, speed: 32.0, radius: 8.0, points: 4, from: 8, cost: 5, often: 2.0, luck: 2.0, color: 0xe0c04a },
     Breed { hp: 40.0, damage: 15.0, speed: 22.0, radius: 9.0, armor: 3.0, give: 0.5, points: 4, from: 11, cost: 5, often: 1.5, luck: 2.0, color: 0xa3c957 },
-    Breed { hp: 220.0, damage: 45.0, speed: 22.0, radius: 14.0, armor: 4.0, give: 0.15, points: 15, from: 13, cost: 14, often: 1.2, luck: 8.0, color: 0x5e8f4a },
+    Breed { hp: 220.0, damage: 45.0, speed: 22.0, radius: 14.0, armor: 7.0, give: 0.15, points: 15, from: 13, cost: 14, often: 1.2, luck: 8.0, color: 0x5e8f4a },
     Breed { hp: 30.0, damage: 25.0, speed: 40.0, radius: 7.0, points: 5, from: 16, cost: 6, often: 2.0, luck: 2.0, color: 0xcfe3f5 },
-    Breed { hp: 12.0, damage: 18.0, speed: 28.0, radius: 8.0, armor: 8.0, give: 0.6, points: 3, from: 9, cost: 4, group: 2, more: 2, often: 2.5, color: 0x6f82a8 },
+    Breed { hp: 24.0, damage: 18.0, speed: 28.0, radius: 8.0, armor: 10.0, give: 0.6, points: 3, from: 9, cost: 4, group: 2, more: 2, often: 2.5, color: 0x6f82a8 },
 ]
 
 pub const BOAR_SPEED: f32 = 230.0
@@ -189,8 +189,9 @@ pub fn Game.armor_of(g: Game, e: Enemy) -> f32 { e.kind.breed().armor * (1.0 + H
 // stronger every wave, always by the same amount, just as your upgrades add the same each time. If one
 // of the two multiplied instead, it would run away from the other.
 
-/// Shares of its health, damage and armor that an enemy gains every wave.
-pub const TOUGHER: f32 = 0.05
+/// Shares of its health, damage and armor that an enemy gains every wave. Only health grows fast: with
+/// 10% for all three, hardly anyone gets past wave 10.
+pub const TOUGHER: f32 = 0.10
 pub const FIERCER: f32 = 0.02
 pub const HARDER: f32 = 0.04
 
@@ -214,6 +215,10 @@ pub fn wave_budget(wave: u32) -> u32 {
     let n: u32 = std.num.min(1500, 16 + wave * 10 + wave * wave / 2)
     if is_boss_wave(wave) { n / 2 } else { n }
 }
+
+/// How much rarer hearts and re-rolls get as waves grow. There are ever more kills, so with the same chance for
+/// each, late waves would drown in hearts.
+pub fn scarcity(wave: u32) -> f32 { std.f32.min(1.0, std.f32.sqrt(60.0 / wave_budget(wave).to_f32())) }
 
 /// Seconds between spawns, for enemies that cost as much as a slime.
 pub fn spawn_gap(wave: u32) -> f32 { std.f32.max(0.04, 1.0 / (1.0 + (wave - 1).to_f32() * 0.3)) }

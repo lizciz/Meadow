@@ -28,7 +28,7 @@ pub const KEY_ABILITY: u32 = 256
 pub const CLINK_BELOW: f32 = 0.55
 pub const MAX_ENEMIES: u64 = 200
 pub const CELL: f32 = 60.0
-pub const HEART_HEAL: f32 = 20.0
+pub const HEART_HEAL: f32 = 25.0
 /// Seconds a heart waits for you: long enough to work your way around a crowd. The king's wait longer.
 pub const HEART_LIFE: f32 = 35.0
 pub const KING_HEART_LIFE: f32 = 60.0
@@ -37,7 +37,7 @@ pub const BLINK_TIME: f32 = 5.0
 /// Share of max health restored when a wave is cleared.
 pub const WAVE_HEAL: f32 = 0.2
 pub const START_REROLLS: u32 = 5
-/// Chance that a kill drops an extra re-roll.
+/// Chance that a kill drops an extra re-roll, before `scarcity`.
 pub const REROLL_CHANCE: f32 = 0.006
 /// Every this many waves, the sacrifice screen comes first.
 pub const SACRIFICE_EVERY: u32 = 3
@@ -513,9 +513,9 @@ priv fn slain(mut g: Game, e: Enemy) {
     burst(mut g, e.x, e.y, if big { 26 } else if e.kind is .Mite { 5 } else { 10 }, b.color)
     g.say(if big { BIG_KILL } else { KILL })
     // The big ones are worth the trouble.
-    let luck: f32 = g.stat(HEART_CHANCE) * b.luck
+    let luck: f32 = g.stat(HEART_CHANCE) * b.luck * scarcity(g.wave)
     if roll(mut g) < luck { g.pickups.push(Pickup { loot: .Heart, x: e.x, y: e.y, life: HEART_LIFE }) }
-    if roll(mut g) < REROLL_CHANCE { g.pickups.push(Pickup { loot: .Reroll, x: e.x + 6.0, y: e.y, life: 60.0 }) }
+    if roll(mut g) < REROLL_CHANCE * scarcity(g.wave) { g.pickups.push(Pickup { loot: .Reroll, x: e.x + 6.0, y: e.y, life: 60.0 }) }
 }
 
 priv fn touch_enemies(mut g: Game) {
