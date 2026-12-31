@@ -225,7 +225,7 @@ priv fn draw_prop(mut px: [u32], p: Prop, x: i32, y: i32, seed: u32) {
 
 /// Fire licking up from a burning enemy, and bubbles rising from a poisoned one.
 priv fn draw_ailments(mut px: [u32], e: Enemy, x: i32, y: i32) {
-    let r: i32 = e.kind.radius().to_i32()
+    let r: i32 = e.radius().to_i32()
     let tall: i32 = if e.kind.flies() { 20 } else { r * 3 / 2 }
     let beat: i32 = (e.t * 14.0).to_i32()
     if e.burn > 0.0 {
@@ -251,7 +251,7 @@ priv fn draw_ailments(mut px: [u32], e: Enemy, x: i32, y: i32) {
 
 /// Drops falling from a bleeding enemy, and a mark over one that runs in fear.
 priv fn draw_wounds(mut px: [u32], e: Enemy, x: i32, y: i32) {
-    let r: i32 = e.kind.radius().to_i32()
+    let r: i32 = e.radius().to_i32()
     if e.bleed > 0.0 {
         for k in 0i32..3 {
             let h: i32 = (hash2(k, 3, 77) & 255).to_i32()
@@ -278,7 +278,7 @@ priv fn draw_flame(mut px: [u32], x: i32, y: i32, life: f32, which: i32) {
 
 /// Stars circling a stunned enemy's head.
 priv fn draw_stars(mut px: [u32], e: Enemy, x: i32, y: i32) {
-    let high: i32 = if e.kind.flies() { 24 } else { e.kind.radius().to_i32() * 3 / 2 + 4 }
+    let high: i32 = if e.kind.flies() { 24 } else { e.radius().to_i32() * 3 / 2 + 4 }
     for k in 0i32..3 {
         let t: f32 = (e.stun + e.left) * 7.0 + k.to_f32() * 2.1
         rect(mut px, x + (std.f32.cos(t) * 8.0).to_i32(), y - high + (std.f32.sin(t) * 3.0).to_i32(), 2, 2, 0xffd45e)
@@ -1015,13 +1015,14 @@ priv fn hud(mut px: [u32], g: Game) {
     text(mut px, if g.most_charges() > 1 { "SPACE ${g.charges}" } else { "SPACE" }, 28, 199, 1, if g.charges > 0 { 0xffffff } else { 0x7d8794 })
     // Blocks ready, beside the health they protect.
     if g.has(SP_SHIELD) { text(mut px, "+${g.shields}", 103, 10, 1, if g.shields > 0 { 0xb4f5e8 } else { 0x7d8794 }) }
-    if g.king() is .Some(k) {
-        let part: f32 = std.f32.clamp(g.enemies[k].hp / king_health(g.wave), 0.0, 1.0)
+    if g.boss_at() is .Some(k) {
+        let b: Breed = g.enemies[k].kind.breed()
+        let part: f32 = std.f32.clamp(g.enemies[k].hp / g.full_hp(g.enemies[k]), 0.0, 1.0)
         rect(mut px, 91, 202, 202, 9, 0x231f36)
         rect(mut px, 92, 203, 200, 7, 0x24344f)
-        rect(mut px, 92, 203, (200.0 * part).to_i32(), 7, 0x4f9be0)
-        rect(mut px, 92, 203, (200.0 * part).to_i32(), 2, 0xb8e4ff)
-        text_mid(mut px, "SLIME KING", 194, 1, 0xffffff)
+        rect(mut px, 92, 203, (200.0 * part).to_i32(), 7, b.color)
+        rect(mut px, 92, 203, (200.0 * part).to_i32(), 2, 0xffffff)
+        text_mid(mut px, g.enemies[k].kind.title(), 194, 1, 0xffffff)
     }
     let left: u64 = g.to_come().to_u64() + g.enemies.len()
     if g.phase is .Fight { text_mid(mut px, "$left LEFT", 21, 1, 0xf4e3a1) }

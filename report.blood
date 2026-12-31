@@ -81,7 +81,7 @@ priv fn steer_bot(g: Game) -> u32 {
             let x: f32 = g.x + dx / d * ahead
             let y: f32 = g.y + dy / d * ahead
             for e in g.enemies {
-                let gap: f32 = length(e.x - x, e.y - y) - e.kind.radius() - 5.0
+                let gap: f32 = length(e.x - x, e.y - y) - e.radius() - 5.0
                 if gap < shy && !e.hidden() { bad += 1.5 * (1.0 - std.f32.max(gap, 0.0) / shy) + (if gap < 3.0 { 1.5 } else { 0.0 }) }
                 if e.kind is .Orc && e.stage is .WindUp && length(e.to_x - x, e.to_y - y) < ORC_RADIUS + 4.0 { bad += 6.0 }
                 if e.kind is .Boar && e.stage is .WindUp | .Strike {
@@ -108,7 +108,10 @@ priv fn steer_bot(g: Game) -> u32 {
 
 /// Damage numbers seen in one run: the biggest, and the sum and count of those from wave 25 on.
 @derive(Copy)
-priv struct Hits { most: f32 = 0.0, sum: f32 = 0.0, n: f32 = 0.0 }
+priv struct Hits { most: f32 = 0.0, sum: f32 = 0.0, n: f32 = 0.0
+    /// Hearts dropped, bosses left out, and waves played.
+    hearts: f32 = 0.0, waves: f32 = 0.0
+}
 
 /// Plays one run and returns it as it ended.
 priv fn play(class: u64, p: Plan, seed: u32, mut hits: Hits) -> Game {
@@ -129,6 +132,7 @@ priv fn play(class: u64, p: Plan, seed: u32, mut hits: Hits) -> Game {
             if close >= 4 { keys = keys | KEY_ABILITY }
         }
         g.tick(keys)
+        for h in g.pickups { if h.loot is .Heart && h.life > HEART_LIFE - DT * 1.5 && h.life < HEART_LIFE { hits.hearts += 1.0 } }
         for pop in g.pops {
             // Only those that are new this tick.
             if pop.life < 0.6 - DT * 1.5 || !(pop.source is .Always) { continue }
@@ -137,6 +141,7 @@ priv fn play(class: u64, p: Plan, seed: u32, mut hits: Hits) -> Game {
         }
         keys = keys & ~KEY_ABILITY
     }
+    hits.waves += g.wave.to_f32()
     g
 }
 
@@ -150,6 +155,8 @@ priv fn report(c: u64, plans: Vec<Plan>) {
     dbg("class    plan    waves reached (sorted)                       middle  damage by source, in %")
     for p in plans {
         let waves: Vec<u32> = []
+        // Who struck the last blow in each run that ended early.
+        let ends: Vec<Kind> = []
         let dealt: [f32; 15] = [0.0; 15]
         let total: f32 = 0.0
         let wasted: f32 = 0.0
@@ -158,6 +165,7 @@ priv fn report(c: u64, plans: Vec<Plan>) {
         for r in 0..RUNS {
             let g: Game = play(c, p, 1000 + r * 77, mut hits)
             waves.push(g.wave)
+            if g.is_over() { ends.push(g.bane) }
             time += g.time / g.wave.to_f32() / RUNS.to_f32()
             // Every run counts the same, however far it got.
             let all: f32 = 1.0
@@ -173,7 +181,13 @@ priv fn report(c: u64, plans: Vec<Plan>) {
             let part: u32 = (dealt[s.ix()] / std.f32.max(total, 0.001) * 100.0 + 0.5).to_u32()
             if part > 0 { from.push("${if s is .Always { "WEAPON" } else { s.name().to_owned() }} $part  ") }
         }
-        dbg("${pad(CLASSES[c].name().to_owned(), 8)} ${p.label()}  ${pad(list, 44)} ${pad("${waves[waves.len() / 2]}", 6)}  WASTED ${(wasted * 100.0).to_u32()}  ${time.to_u32()}S A WAVE  LATE HIT ${(hits.sum / std.f32.max(1.0, hits.n)).to_u32()} MOST ${hits.most.to_u32()}  $from")
+        let banes: str = ""
+        for k in KINDS {
+            let n: u32 = 0
+            for e in ends { if e == k { n += 1 } }
+            if n > 0 { banes.push(" ${std.text.show<Kind>(k)} $n") }
+        }
+        dbg("${pad(CLASSES[c].name().to_owned(), 8)} ${p.label()}  ${pad(list, 44)} ${pad("${waves[waves.len() / 2]}", 6)}  WASTED ${(wasted * 100.0).to_u32()}  ${time.to_u32()}S A WAVE  LATE HIT ${(hits.sum / std.f32.max(1.0, hits.n)).to_u32()} MOST ${hits.most.to_u32()}  $from  HEARTS ${number(hits.hearts / hits.waves)} A WAVE  ENDED BY$banes")
     }
 }
 

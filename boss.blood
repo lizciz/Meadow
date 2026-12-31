@@ -32,8 +32,8 @@ pub struct Boss {
 
 pub fn is_boss_wave(wave: u32) -> bool { wave % BOSS_EVERY == 0 }
 
-/// The king's full health: 300 more on every visit.
-pub fn king_health(wave: u32) -> f32 { Kind.King.max_hp() * std.num.max(1, wave / BOSS_EVERY).to_f32() }
+/// A boss's full health: as much more on every boss wave as it has on the first.
+pub fn boss_health(kind: Kind, wave: u32) -> f32 { kind.max_hp() * std.num.max(1, wave / BOSS_EVERY).to_f32() }
 
 /// Leaps in a row: one for the first boss, two for the next two, and so on, up to four.
 pub fn leaps_in_a_row(wave: u32) -> u32 { std.num.clamp(1 + wave / (BOSS_EVERY * 2), 1, 4) }
@@ -43,21 +43,25 @@ pub fn Boss.height(b: Boss) -> f32 {
     if b.act is .Leap { std.f32.sin((1.0 - b.left / LEAP_TIME) * std.f32.PI) } else { 0.0 }
 }
 
-pub fn Game.king(g: Game) -> Option<u64> {
-    for i in 0..g.enemies.len() { if g.enemies[i].kind is .King { return .Some(i) } }
+/// The name over a boss's health bar.
+pub fn Kind.title(k: Kind) -> view str { match k { .King => "SLIME KING", _ => "" } }
+
+/// Where the boss is in `Game.enemies`.
+pub fn Game.boss_at(g: Game) -> Option<u64> {
+    for i in 0..g.enemies.len() { if g.enemies[i].is_boss() { return .Some(i) } }
     .None
 }
 
 pub fn bring_boss(mut g: Game) {
     g.boss = Boss { came: true, left: REST }
     let (x, y) = edge(mut g)
-    g.enemies.push(Enemy { kind: .King, x, y, hp: king_health(g.wave) })
+    g.enemies.push(Enemy { kind: .King, x, y, hp: hp_in(.King, g.wave) })
     g.say(ROAR)
 }
 
 pub fn run_boss(mut g: Game) {
     g.boss.slam = std.f32.max(0.0, g.boss.slam - DT)
-    let .Some(i) = g.king() else { return }
+    let .Some(i) = g.boss_at() else { return }
     g.boss.left -= DT * g.pace()
     match g.boss.act {
         .Walk => {
@@ -106,5 +110,5 @@ priv fn land(mut g: Game) {
     }
     g.boss.leaps -= 1
     if g.boss.leaps > 0 { crouch(mut g) } else { g.boss.act = .Walk; g.boss.left = REST }
-    if g.safe <= 0.0 && length(g.x - x, g.y - y) < SLAM_RADIUS { hurt(mut g, SLAM_DAMAGE) }
+    if g.safe <= 0.0 && length(g.x - x, g.y - y) < SLAM_RADIUS { hurt(mut g, SLAM_DAMAGE, .King) }
 }

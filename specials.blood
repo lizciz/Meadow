@@ -238,7 +238,7 @@ priv fn run_orbiters(mut g: Game) {
         if g.orbit_in[k] > 0.0 { g.orbit_in[k] -= DT; continue }
         let (x, y): (f32, f32) = g.orbiter(k)
         let touched: bool = false
-        for e in g.enemies { if g.can_hit(e) && length(e.x - x, e.y - y) < e.kind.radius() + ORB_RADIUS { touched = true } }
+        for e in g.enemies { if g.can_hit(e) && length(e.x - x, e.y - y) < e.radius() + ORB_RADIUS { touched = true } }
         if !touched { continue }
         g.orbit_in[k] = g.stat(ORBIT_WAIT)
         explode(mut g, Shot { kind: .Echo, x, y, left: 0.0, power: 0.6, size: 0.8 })
@@ -261,13 +261,13 @@ priv fn push_out(mut g: Game) {
     }
     for i in 0..g.enemies.len() {
         let e: Enemy = g.enemies[i]
-        if !g.can_hit(e) || !g.in_field(e.x, e.y, e.kind.radius()) { continue }
+        if !g.can_hit(e) || !g.in_field(e.x, e.y, e.radius()) { continue }
         any = true
         let d: f32 = std.f32.max(length(e.x - g.x, e.y - g.y), 0.01)
-        let push: f32 = g.stat(PUSH_FORCE) * e.kind.give()
+        let push: f32 = g.stat(PUSH_FORCE) * e.give()
         g.enemies[i].kx = (e.x - g.x) / d * push
         g.enemies[i].ky = (e.y - g.y) / d * push
-        if !(e.kind is .King) && roll(mut g) < g.stat(PUSH_STUN) { g.enemies[i].stun = std.f32.max(e.stun, 0.8) }
+        if !e.is_boss() && roll(mut g) < g.stat(PUSH_STUN) { stagger(mut g, i, 0.8) }
     }
     if !any { g.push_in = 0.0; return }
     g.push_in = g.stat(PUSH_WAIT)
@@ -284,7 +284,7 @@ priv fn tear(mut g: Game) {
     let power: f32 = 5.0 + g.damage() * 0.5
     for i in 0..g.enemies.len() {
         let e: Enemy = g.enemies[i]
-        if !g.can_hit(e) || !g.in_field(e.x, e.y, e.kind.radius()) { continue }
+        if !g.can_hit(e) || !g.in_field(e.x, e.y, e.radius()) { continue }
         wound(mut g, i, power, false, .Field)
         afflict(mut g, i, 0.5)
     }
@@ -307,8 +307,8 @@ pub fn rise(mut g: Game) {
         let e: Enemy = g.enemies[i]
         let d: f32 = std.f32.max(length(e.x - x, e.y - y), 0.01)
         if d > 130.0 || !g.can_hit(e) { continue }
-        g.enemies[i].kx = (e.x - x) / d * 450.0 * e.kind.give()
-        g.enemies[i].ky = (e.y - y) / d * 450.0 * e.kind.give()
-        if !(e.kind is .King) { g.enemies[i].stun = 1.5 }
+        g.enemies[i].kx = (e.x - x) / d * 450.0 * e.give()
+        g.enemies[i].ky = (e.y - y) / d * 450.0 * e.give()
+        stagger(mut g, i, 1.5)
     }
 }

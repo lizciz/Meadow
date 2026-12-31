@@ -107,8 +107,8 @@ priv fn nearest(g: Game) -> Option<Target> {
         let dx: f32 = e.x - g.x
         let dy: f32 = e.y - g.y
         let d: f32 = std.f32.max(length(dx, dy), 0.01)
-        if d - e.kind.radius() < gap {
-            gap = d - e.kind.radius()
+        if d - e.radius() < gap {
+            gap = d - e.radius()
             best = .Some(Target { ix: i, gap, dx: dx / d, dy: dy / d })
         }
     }
@@ -240,7 +240,7 @@ priv fn land_hit(mut g: Game, i: u64, base: f32, hits: u32, dx: f32, dy: f32, su
         total += past_armor(damage, g.armor_of(e))
         if crit { any_crit = true }
     }
-    let push: f32 = g.stat(KNOCKBACK) * e.kind.give()
+    let push: f32 = g.stat(KNOCKBACK) * e.give()
     g.enemies[i].kx = dx * push
     g.enemies[i].ky = dy * push
     if any_crit { g.say(CRIT) }
@@ -274,7 +274,7 @@ priv fn strike(mut g: Game, range: f32) {
         let dx: f32 = e.x - g.x
         let dy: f32 = e.y - g.y
         let off: f32 = std.f32.abs(turn_between(g.aim, std.f32.atan2(dy, dx)))
-        if g.can_hit(e) && length(dx, dy) - e.kind.radius() <= range && off <= half { struck.push(i) }
+        if g.can_hit(e) && length(dx, dy) - e.radius() <= range && off <= half { struck.push(i) }
     }
     if struck.len() == 0 { return }
     let base: f32 = g.damage() * (1.0 + g.stat(CLEAVE) * std.num.min(MOST_CLEAVE, struck.len() - 1).to_f32())
@@ -312,7 +312,7 @@ priv fn fly_wave(mut g: Game, mut s: Shot) -> bool {
         let e: Enemy = g.enemies[i]
         let dx: f32 = e.x - s.x
         let dy: f32 = e.y - s.y
-        let r: f32 = e.kind.radius()
+        let r: f32 = e.radius()
         let near: bool = std.f32.abs(dx * ux + dy * uy) < r + 6.0 && std.f32.abs(dx * uy - dy * ux) < r + WAVE_HALF
         if !near || e.waved >= s.wave || !g.can_hit(e) { continue }
         g.enemies[i].waved = s.wave
@@ -326,7 +326,7 @@ priv fn fly_wave(mut g: Game, mut s: Shot) -> bool {
 priv fn Game.in_line(g: Game, e: Enemy, range: f32) -> bool {
     let dx: f32 = e.x - g.x
     let dy: f32 = e.y - g.y
-    let r: f32 = e.kind.radius()
+    let r: f32 = e.radius()
     let along: f32 = dx * g.aim_x + dy * g.aim_y
     let across: f32 = std.f32.abs(dx * g.aim_y - dy * g.aim_x)
     along > 0.0 - r * 0.5 && along - r <= range && across <= r + g.stat(STAB_WIDTH) / 2.0
@@ -479,7 +479,7 @@ priv fn fly_arrow(mut g: Game, mut s: Shot) -> bool {
         s.y += s.vy * part
         for j in 0..g.enemies.len() {
             let e: Enemy = g.enemies[j]
-            if !g.can_hit(e) || length(e.x - s.x, e.y - s.y) > e.kind.radius() + 3.0 { continue }
+            if !g.can_hit(e) || length(e.x - s.x, e.y - s.y) > e.radius() + 3.0 { continue }
             if e.id == 0 {
                 g.ids = g.ids % 60000 + 1
                 e.id = g.ids
@@ -535,7 +535,7 @@ priv fn fly_orb(mut g: Game, mut s: Shot) -> bool {
         let dy: f32 = s.y - e.y
         let d: f32 = length(dx, dy)
         if s.round > 0 || !g.can_hit(e) || d > reach || d < 1.0 { continue }
-        let step: f32 = std.f32.min(d, pull * e.kind.give() * DT)
+        let step: f32 = std.f32.min(d, pull * e.give() * DT)
         g.enemies[i].x += dx / d * step
         g.enemies[i].y += dy / d * step
     }
@@ -550,7 +550,7 @@ priv fn fly_orb(mut g: Game, mut s: Shot) -> bool {
         s.x += s.vx * part
         s.y += s.vy * part
         for e in g.enemies {
-            if s.arm <= 0.0 && g.can_hit(e) && length(e.x - s.x, e.y - s.y) < e.kind.radius() + ORB_RADIUS { touched = true }
+            if s.arm <= 0.0 && g.can_hit(e) && length(e.x - s.x, e.y - s.y) < e.radius() + ORB_RADIUS { touched = true }
         }
     }
     s.left -= speed * DT
@@ -602,7 +602,7 @@ pub fn explode(mut g: Game, s: Shot) {
         let dx: f32 = e.x - s.x
         let dy: f32 = e.y - s.y
         let d: f32 = std.f32.max(length(dx, dy), 0.01)
-        let gap: f32 = std.f32.max(0.0, d - e.kind.radius() - ORB_RADIUS)
+        let gap: f32 = std.f32.max(0.0, d - e.radius() - ORB_RADIUS)
         if !g.can_hit(e) || gap > size { continue }
         let share: f32 = 1.0 + (g.stat(EDGE_POWER) - 1.0) * gap / size
         land_hit(mut g, i, g.damage() * s.power * share, 1, dx / d, dy / d, false)

@@ -92,10 +92,10 @@ priv fn keep_dashing(mut g: Game) {
         let dx: f32 = e.x - x
         let dy: f32 = e.y - y
         let d: f32 = std.f32.max(length(dx, dy), 0.01)
-        if e.dashed == g.dashes || !g.can_hit(e) || d > e.kind.radius() + DASH_WIDTH { continue }
+        if e.dashed == g.dashes || !g.can_hit(e) || d > e.radius() + DASH_WIDTH { continue }
         g.enemies[i].dashed = g.dashes
-        g.enemies[i].kx = dx / d * 180.0 * e.kind.give()
-        g.enemies[i].ky = dy / d * 180.0 * e.kind.give()
+        g.enemies[i].kx = dx / d * 180.0 * e.give()
+        g.enemies[i].ky = dy / d * 180.0 * e.give()
         let (damage, crit) = roll_crit(mut g, g.stat(DASH_DAMAGE), false)
         wound(mut g, i, damage, crit, .Dash)
         g.say(HIT)
@@ -114,11 +114,12 @@ priv fn blast(mut g: Game) {
         let dx: f32 = e.x - g.x
         let dy: f32 = e.y - g.y
         let d: f32 = std.f32.max(length(dx, dy), 0.01)
-        if !g.can_hit(e) || d - e.kind.radius() > g.stat(BLAST_SIZE) { continue }
-        let push: f32 = g.stat(BLAST_PUSH) * e.kind.give()
+        if !g.can_hit(e) || d - e.radius() > g.stat(BLAST_SIZE) { continue }
+        let push: f32 = g.stat(BLAST_PUSH) * e.give()
         g.enemies[i].kx = dx / d * push
         g.enemies[i].ky = dy / d * push
-        if !(e.kind is .King) { g.enemies[i].stun = g.stat(BLAST_STUN) }
+        let time: f32 = g.stat(BLAST_STUN)
+        stagger(mut g, i, time)
         let (damage, crit) = roll_crit(mut g, g.stat(BLAST_DAMAGE), false)
         wound(mut g, i, damage, crit, .Blast)
     }

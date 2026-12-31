@@ -113,7 +113,7 @@ pub fn pass_poison(mut g: Game, dead: Enemy) {
     show_ring(mut g, dead.x, dead.y, 45.0, 0x9be34a)
     for j in 0..g.enemies.len() {
         let o: Enemy = g.enemies[j]
-        if g.can_hit(o) && length(o.x - dead.x, o.y - dead.y) < 45.0 + o.kind.radius() { add_poison(mut g, j, n) }
+        if g.can_hit(o) && length(o.x - dead.x, o.y - dead.y) < 45.0 + o.radius() { add_poison(mut g, j, n) }
     }
 }
 
@@ -127,7 +127,7 @@ priv fn combust(mut g: Game, i: u64) {
     burst(mut g, e.x, e.y, 10, 0x9be34a)
     for j in 0..g.enemies.len() {
         let o: Enemy = g.enemies[j]
-        if g.can_hit(o) && length(o.x - e.x, o.y - e.y) < COMBUST_RADIUS + o.kind.radius() { effect_hit(mut g, j, power, .Burn) }
+        if g.can_hit(o) && length(o.x - e.x, o.y - e.y) < COMBUST_RADIUS + o.radius() { effect_hit(mut g, j, power, .Burn) }
     }
 }
 
@@ -143,7 +143,7 @@ priv fn ignite(mut g: Game, i: u64) {
         g.enemies[i].burn_in = std.f32.max(FIRST_BITE, g.enemies[i].burn_in)
         g.enemies[i].spread_in = SPREAD_EVERY
         g.say(SIZZLE)
-        if g.has(SP_PANIC) && !(g.enemies[i].kind is .King) && roll(mut g) < 0.4 {
+        if g.has(SP_PANIC) && !g.enemies[i].is_boss() && roll(mut g) < 0.4 {
             g.enemies[i].fear = FEAR_TIME
             g.say(SHRIEK)
         }
@@ -156,7 +156,7 @@ priv fn spread(mut g: Game, from: u64) {
     let e: Enemy = g.enemies[from]
     for j in 0..g.enemies.len() {
         let o: Enemy = g.enemies[j]
-        let near: bool = length(o.x - e.x, o.y - e.y) < e.kind.radius() + o.kind.radius() + SPREAD_GAP
+        let near: bool = length(o.x - e.x, o.y - e.y) < e.radius() + o.radius() + SPREAD_GAP
         if j != from && near && o.burn <= 0.0 && g.can_hit(o) && roll(mut g) < g.stat(BURN_SPREAD) { ignite(mut g, j) }
     }
 }
@@ -174,7 +174,7 @@ priv fn walk_through_flames(mut g: Game) {
         let e: Enemy = g.enemies[i]
         if e.burn > 0.0 || !g.can_hit(e) { continue }
         let caught: bool = false
-        for f in g.flames { if length(f.x - e.x, f.y - e.y) < FLAME_RADIUS + e.kind.radius() { caught = true } }
+        for f in g.flames { if length(f.x - e.x, f.y - e.y) < FLAME_RADIUS + e.radius() { caught = true } }
         if caught { ignite(mut g, i) }
     }
 }
@@ -187,7 +187,7 @@ priv fn next_target(g: Game, from: u64, visits: [u32], most: u32) -> Option<u64>
     for j in 0..g.enemies.len() {
         let o: Enemy = g.enemies[j]
         if j != from && visits[j] < most && g.can_target(o) {
-            let gap: f32 = length(o.x - e.x, o.y - e.y) - o.kind.radius()
+            let gap: f32 = length(o.x - e.x, o.y - e.y) - o.radius()
             if gap < best { best = gap; at = .Some(j) }
         }
     }
@@ -225,8 +225,8 @@ priv fn zap(mut g: Game, first: u64) {
         y = e.y
         effect_hit(mut g, at, power, .Lightning)
         // The pause between stuns keeps fast lightning from freezing everyone for good.
-        if g.has(SP_STATIC) && !(e.kind is .King) && e.shock_in <= 0.0 && roll(mut g) < 0.3 {
-            g.enemies[at].stun = std.f32.max(e.stun, 0.6)
+        if g.has(SP_STATIC) && !e.is_boss() && e.shock_in <= 0.0 && roll(mut g) < 0.3 {
+            stagger(mut g, at, 0.6)
             g.enemies[at].shock_in = 2.6
         }
         power = power * g.stat(ZAP_POWER)
@@ -274,7 +274,7 @@ pub fn suffer(mut g: Game) {
             e.bleed -= DT
             g.enemies[i] = e
             // Boss health is meant to last, so a boss bleeds a quarter as much.
-            let share: f32 = if e.kind is .King { BLEED_SHARE / 4.0 } else { BLEED_SHARE }
+            let share: f32 = if e.is_boss() { BLEED_SHARE / 4.0 } else { BLEED_SHARE }
             if bite { wound(mut g, i, g.full_hp(e) * share, false, .Bleed) }
         } else { g.enemies[i] = e }
     }

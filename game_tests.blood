@@ -659,7 +659,7 @@ test "enemies gain the same every wave, never more and more" {
     // It counts from the wave a kind first comes in.
     assert hp_in(.Orc, 13) == 220.0 && hp_in(.Orc, 23) == 440.0
     assert fierceness(1) == 1.0 && close_to(fierceness(26) - 1.0, (fierceness(51) - 1.0) / 2.0)
-    assert king_health(5) == 300.0 && king_health(10) == 600.0 && king_health(20) == 1200.0
+    assert hp_in(.King, 5) == 300.0 && hp_in(.King, 10) == 600.0 && hp_in(.King, 20) == 1200.0
 }
 
 test "a slime hits harder in a later wave" {
@@ -717,9 +717,9 @@ priv fn boss_fight() -> Game {
 test "the king comes on wave 5, and the wave lasts until he is dead" {
     let g = boss_fight()
     run(mut g, 0, 30)
-    assert g.phase == .Fight && g.king() is .None
+    assert g.phase == .Fight && g.boss_at() is .None
     run(mut g, 0, 30)
-    assert g.king() is .Some(_)
+    assert g.boss_at() is .Some(_)
     g.enemies[0].hp = 0.0
     g.tick(0)
     assert g.phase == .Clear && g.score == 50 && g.pickups.len() == 3
@@ -1015,7 +1015,7 @@ test "the next run has the last class and ability highlighted" {
     choose_class(mut g, 2)
     choose_ability(mut g, 1)
     g.hp = 1.0
-    hurt(mut g, 50.0)
+    hurt(mut g, 50.0, .Slime)
     run(mut g, 0, 60)
     g.tick(KEY_OK)
     assert g.phase == .Class && g.cursor == 2
@@ -1152,11 +1152,11 @@ test "a dodge avoids the whole hit and keeps the shield" {
     let g = as_class(3, 100.0)
     g.stats[DODGE] = 1.0
     g.shields = 1
-    hurt(mut g, 50.0)
+    hurt(mut g, 50.0, .Slime)
     assert g.hp == 90.0 && g.shields == 1 && g.safe > 0.0
     // Nobody else dodges.
     g.weapon = .Sword
     g.shields = 0
-    hurt(mut g, 50.0)
+    hurt(mut g, 50.0, .Slime)
     assert g.hp < 90.0
 }

@@ -52,8 +52,9 @@ pub fn mend(mut g: Game) {
     }
 }
 
-/// The hero takes a hit: `pain` is what it did in the first wave, before armor and shield.
-pub fn hurt(mut g: Game, pain: f32) {
+/// The hero takes a hit from a `by`: `pain` is what it did in the first wave, before armor and shield.
+pub fn hurt(mut g: Game, pain: f32, by: Kind) {
+    g.bane = by
     let px: f32 = g.x
     let py: f32 = g.y
     g.safe = g.stat(SAFE_TIME)
@@ -77,8 +78,8 @@ pub fn hurt(mut g: Game, pain: f32) {
         let e: Enemy = g.enemies[i]
         let d: f32 = std.f32.max(length(e.x - px, e.y - py), 0.01)
         if d < reach {
-            e.kx = (e.x - px) / d * 170.0 * e.kind.give()
-            e.ky = (e.y - py) / d * 170.0 * e.kind.give()
+            e.kx = (e.x - px) / d * 170.0 * e.give()
+            e.ky = (e.y - py) / d * 170.0 * e.give()
             g.enemies[i] = e
         }
     }
@@ -108,7 +109,7 @@ pub fn prick(mut g: Game) {
     for i in 0..g.enemies.len() {
         let e: Enemy = g.enemies[i]
         if e.thorn_in > 0.0 { g.enemies[i].thorn_in -= DT; continue }
-        if !g.can_hit(e) || length(e.x - g.x, e.y - g.y) >= e.kind.radius() + body { continue }
+        if !g.can_hit(e) || length(e.x - g.x, e.y - g.y) >= e.radius() + body { continue }
         g.enemies[i].thorn_in = THORN_GAP
         let (damage, crit) = roll_crit(mut g, g.thorns(), false)
         wound(mut g, i, damage, crit, .Always)

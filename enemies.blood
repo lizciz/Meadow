@@ -36,13 +36,14 @@ pub struct Breed {
     pub luck: f32 = 1.0
     /// Color of the burst when it dies.
     pub color: u32
+    pub boss: bool = false
 }
 
 pub const ENEMIES: [Breed; 11] = [
     Breed { hp: 20.0, damage: 20.0, speed: 30.0, radius: 7.0, often: 8.0, color: 0x7ddc5a },
     Breed { hp: 10.0, damage: 15.0, speed: 50.0, radius: 6.0, points: 2, from: 2, often: 5.0, color: 0xa77be0 },
     Breed { hp: 60.0, damage: 35.0, speed: 21.0, radius: 13.0, give: 0.45, points: 5, from: 4, cost: 5, often: 2.5, luck: 5.0, color: 0xe8638c },
-    Breed { hp: 300.0, damage: 28.0, speed: 24.0, radius: 20.0, armor: 2.0, give: 0.06, points: 50, from: 0, color: 0x4f9be0 },
+    Breed { hp: 300.0, damage: 28.0, speed: 24.0, radius: 20.0, armor: 2.0, give: 0.06, points: 50, from: 0, color: 0x4f9be0, boss: true },
     Breed { hp: 5.0, damage: 8.0, speed: 68.0, radius: 3.5, from: 3, cost: 1, group: 6, more: 4, often: 1.5, luck: 0.3, color: 0xe79b2f },
     Breed { hp: 45.0, damage: 30.0, speed: 34.0, radius: 9.0, armor: 1.0, give: 0.5, points: 5, from: 6, cost: 5, often: 2.5, luck: 2.0, color: 0xb07a4a },
     Breed { hp: 25.0, damage: 15.0, speed: 32.0, radius: 8.0, points: 4, from: 8, cost: 5, often: 2.0, luck: 2.0, color: 0xe0c04a },
@@ -96,6 +97,10 @@ pub struct Enemy {
     pub kx: f32 = 0.0
     pub ky: f32 = 0.0
     pub hp: f32
+    /// The health it came with; 0 for what its kind has in this wave.
+    pub full: f32 = 0.0
+    /// How big it is, compared to others of its kind.
+    pub size: f32 = 1.0
     /// Seconds left of the white hit flash.
     pub flash: f32 = 0.0
     /// Animation clock.
@@ -139,18 +144,26 @@ pub fn Batch.cost(b: Batch) -> u32 { b.kind.breed().cost * b.n }
 
 /// A ball spat at you. `back` once you turned it around: then it hits enemies instead.
 @derive(Copy)
-pub struct Ball { pub x: f32, pub y: f32, pub vx: f32, pub vy: f32, pub life: f32, pub back: bool = false }
+pub struct Ball { pub x: f32, pub y: f32, pub vx: f32, pub vy: f32, pub life: f32, pub back: bool = false
+    pub r: f32 = BALL_RADIUS
+    /// Who shot it, and what it does to you.
+    pub from: Kind = .Spitter
+    pub damage: f32 = 15.0
+}
 
 /// Poison on the ground. `full` is how long it lasts from the start.
 @derive(Copy)
-pub struct Puddle { pub x: f32, pub y: f32, pub life: f32, pub r: f32 = PUDDLE_RADIUS, pub full: f32 = PUDDLE_TIME }
+pub struct Puddle { pub x: f32, pub y: f32, pub life: f32, pub r: f32 = PUDDLE_RADIUS, pub full: f32 = PUDDLE_TIME
+    /// Who left it.
+    pub from: Kind = .Snail
+}
 
 /// How far it reaches now: it spreads out at first, and dries up from the rim at the end.
 pub fn Puddle.reach(p: Puddle) -> f32 { p.r * std.f32.min(std.f32.min(1.0, 0.4 + p.life * 0.6), 0.5 + (p.full - p.life) * 2.5) }
 
 /// Spills poison. When there is too much already, what was nearly dry goes.
-pub fn spill(mut g: Game, x: f32, y: f32, r: f32, time: f32) {
-    let new = Puddle { x, y, life: time, r, full: time }
+pub fn spill(mut g: Game, x: f32, y: f32, r: f32, time: f32, from: Kind) {
+    let new = Puddle { x, y, life: time, r, full: time, from }
     if g.puddles.len() < MAX_PUDDLES { g.puddles.push(new); return }
     let driest: u64 = 0
     for i in 0..g.puddles.len() { if g.puddles[i].life < g.puddles[driest].life { driest = i } }
@@ -170,7 +183,21 @@ pub fn Kind.speed(k: Kind) -> f32 { k.breed().speed }
 
 pub fn Kind.radius(k: Kind) -> f32 { k.breed().radius }
 
-pub fn Kind.give(k: Kind) -> f32 { k.breed().give }
+pub fn Kind.is_boss(k: Kind) -> bool { k.breed().boss }
+
+pub fn Enemy.is_boss(e: Enemy) -> bool { e.kind.is_boss() }
+
+pub fn Enemy.radius(e: Enemy) -> f32 { e.kind.radius() * e.size }
+
+pub fn Enemy.give(e: Enemy) -> f32 { e.kind.breed().give }
+
+pub fn Enemy.damage(e: Enemy) -> f32 { e.kind.damage() }
+
+/// Makes enemy `i` stand still for a while. Bosses never do.
+pub fn stagger(mut g: Game, i: u64, time: f32) {
+    if g.enemies[i].is_boss() { return }
+    g.enemies[i].stun = std.f32.max(g.enemies[i].stun, time)
+}
 
 pub fn Kind.points(k: Kind) -> u32 { k.breed().points }
 
@@ -183,10 +210,10 @@ pub fn Kind.hops(k: Kind) -> bool { k is .Slime | .Brute | .King }
 /// Health lost by bumping into it. Boars and orcs save their strength for the real attack.
 pub fn Enemy.touch(e: Enemy) -> f32 {
     match e.kind {
-        .Boar => if e.stage is .Strike { e.kind.damage() } else { e.kind.damage() * 0.5 }
-        .Orc => e.kind.damage() * 0.5
-        .Ghost => if e.hidden() { 0.0 } else { e.kind.damage() }
-        _ => e.kind.damage()
+        .Boar => if e.stage is .Strike { e.damage() } else { e.damage() * 0.5 }
+        .Orc => e.damage() * 0.5
+        .Ghost => if e.hidden() { 0.0 } else { e.damage() }
+        _ => e.damage()
     }
 }
 
@@ -200,7 +227,7 @@ pub fn Game.can_hit(g: Game, e: Enemy) -> bool { e.hp > 0.0 && !(e.kind is .King
 pub fn Game.can_target(g: Game, e: Enemy) -> bool { g.can_hit(e) && !e.hidden() }
 
 /// The health `e` came with.
-pub fn Game.full_hp(g: Game, e: Enemy) -> f32 { hp_in(e.kind, g.wave) }
+pub fn Game.full_hp(g: Game, e: Enemy) -> f32 { if e.full > 0.0 { e.full } else { hp_in(e.kind, g.wave) } }
 
 /// What `e` takes off every hit now.
 pub fn Game.armor_of(g: Game, e: Enemy) -> f32 { e.kind.breed().armor * (1.0 + HARDER * e.kind.waves_since(g.wave)) }
@@ -221,9 +248,9 @@ priv fn Kind.waves_since(k: Kind, wave: u32) -> f32 {
     if wave > from { (wave - from).to_f32() } else { 0.0 }
 }
 
-/// The health `kind` comes with in a wave. The king counts his visits instead.
+/// The health `kind` comes with in a wave. Bosses count boss waves instead.
 pub fn hp_in(kind: Kind, wave: u32) -> f32 {
-    if kind is .King { king_health(wave) } else { std.f32.round(kind.max_hp() * (1.0 + TOUGHER * kind.waves_since(wave))) }
+    if kind.is_boss() { boss_health(kind, wave) } else { std.f32.round(kind.max_hp() * (1.0 + TOUGHER * kind.waves_since(wave))) }
 }
 
 /// How much harder than at first everything hits in a wave.
@@ -454,7 +481,7 @@ priv fn steer(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, pace: f32) ->
         .Snail => {
             if e.wait <= 0.0 {
                 e.wait = 1.5
-                spill(mut g, e.x, e.y, PUDDLE_RADIUS, PUDDLE_TIME)
+                spill(mut g, e.x, e.y, PUDDLE_RADIUS, PUDDLE_TIME, .Snail)
             }
             (dx * speed, dy * speed)
         }
@@ -514,7 +541,7 @@ priv fn hammer(mut g: Game, e: Enemy) {
     g.say(HAMMER)
     g.shake = std.f32.max(g.shake, 0.2)
     burst(mut g, e.to_x, e.to_y, 14, 0xc9b28a)
-    if g.safe <= 0.0 && length(g.x - e.to_x, g.y - e.to_y) < ORC_RADIUS { hurt(mut g, e.kind.damage()) }
+    if g.safe <= 0.0 && length(g.x - e.to_x, g.y - e.to_y) < ORC_RADIUS { hurt(mut g, e.damage(), e.kind) }
 }
 
 pub fn move_enemies(mut g: Game) {
@@ -546,15 +573,15 @@ pub fn move_enemies(mut g: Game) {
         e.kx = e.kx * 0.86
         e.ky = e.ky * 0.86
         // Shoulder other enemies aside so they form a crowd and not a stack.
-        let r: f32 = e.kind.radius()
-        if !charging && !(e.kind is .King) {
+        let r: f32 = e.radius()
+        if !charging && !e.is_boss() {
             for j in 0..n {
                 if j == i { continue }
                 let o: Enemy = g.enemies[j]
                 let sx: f32 = e.x - o.x
                 let sy: f32 = e.y - o.y
                 let gap: f32 = length(sx, sy)
-                if gap < r + o.kind.radius() && gap > 0.01 {
+                if gap < r + o.radius() && gap > 0.01 {
                     vx += sx / gap * 26.0
                     vy += sy / gap * 26.0
                 }
@@ -608,12 +635,12 @@ pub fn run_balls(mut g: Game) {
         b.x += b.vx * DT * pace
         b.y += b.vy * DT * pace
         g.balls[i] = b
-        let hit: bool = !b.back && g.safe <= 0.0 && length(b.x - g.x, b.y - g.y) < BALL_RADIUS + body
+        let hit: bool = !b.back && g.safe <= 0.0 && length(b.x - g.x, b.y - g.y) < b.r + body
         let gone: bool = b.life <= 0.0 || hit
         if b.back {
             for j in 0..g.enemies.len() {
                 let e: Enemy = g.enemies[j]
-                if !gone && g.can_hit(e) && length(e.x - b.x, e.y - b.y) < e.kind.radius() + BALL_RADIUS {
+                if !gone && g.can_hit(e) && length(e.x - b.x, e.y - b.y) < e.radius() + b.r {
                     wound(mut g, j, BALL_BACK, false, .Always)
                     gone = true
                 }
@@ -624,7 +651,7 @@ pub fn run_balls(mut g: Game) {
         g.balls[i] = g.balls[last]
         g.balls.truncate(last)
         // You are safe for a moment now, so no other ball can hit this tick; and `hurt` may end the run.
-        if hit { hurt(mut g, Kind.Spitter.damage()); return }
+        if hit { hurt(mut g, b.damage, b.from); return }
     }
 }
 
@@ -633,14 +660,16 @@ pub fn run_balls(mut g: Game) {
 pub fn run_puddles(mut g: Game) {
     g.puddle_in = std.f32.max(0.0, g.puddle_in - DT)
     let inside: bool = false
+    let from: Kind = .Snail
     for i in 0..g.puddles.len() {
         let p: Puddle = g.puddles[i]
         g.puddles[i].life -= DT
-        if length(p.x - g.x, p.y - g.y) < p.reach() { inside = true }
+        if length(p.x - g.x, p.y - g.y) < p.reach() { inside = true; from = p.from }
     }
     g.puddles.retain { p => p.life > 0.0 }
     if !inside || g.puddle_in > 0.0 || g.safe > 0.0 { return }
     g.puddle_in = PUDDLE_EVERY
+    g.bane = from
     g.hp = std.f32.max(0.0, g.hp - PUDDLE_DAMAGE * fierceness(g.wave))
     g.say(SQUELCH)
     let x: f32 = g.x

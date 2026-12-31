@@ -29,9 +29,9 @@ pub const CLINK_BELOW: f32 = 0.55
 pub const MAX_ENEMIES: u64 = 200
 pub const CELL: f32 = 60.0
 pub const HEART_HEAL: f32 = 25.0
-/// Seconds a heart waits for you: long enough to work your way around a crowd. The king's wait longer.
+/// Seconds a heart waits for you: long enough to work your way around a crowd. Those of bosses wait longer.
 pub const HEART_LIFE: f32 = 35.0
-pub const KING_HEART_LIFE: f32 = 60.0
+pub const BOSS_HEART_LIFE: f32 = 60.0
 /// Seconds a pickup blinks before it is gone.
 pub const BLINK_TIME: f32 = 5.0
 /// Share of max health restored when a wave is cleared.
@@ -126,6 +126,8 @@ pub struct Game {
     pub reborn: bool = false
     /// Damage done so far by each `Source`, for balancing.
     pub dealt: [f32; 15] = [0.0; 15]
+    /// Who hurt you last, for balancing.
+    pub bane: Kind = .Slime
     /// Damage that went to waste because the enemy had less health left.
     pub wasted: f32 = 0.0
     /// Hits the shield can still block, and seconds until it gets another.
@@ -480,12 +482,12 @@ pub fn lose_health(mut g: Game, i: u64, much: f32, power: f32, crit: bool, sourc
     let amount: f32 = much
     let blocked: bool = much < power * CLINK_BELOW
     if blocked { g.say(CLINK) }
-    if g.has(SP_EXECUTE) && e.kind is .King && e.hp < g.full_hp(e) * EXECUTE_BELOW { amount = amount * 2.0 }
+    if g.has(SP_EXECUTE) && e.is_boss() && e.hp < g.full_hp(e) * EXECUTE_BELOW { amount = amount * 2.0 }
     amount = std.f32.min(amount, MOST_DAMAGE)
     g.dealt[source.ix()] += std.f32.clamp(e.hp, 0.0, amount)
     g.wasted += std.f32.max(0.0, amount - std.f32.max(0.0, e.hp))
     e.hp -= amount
-    if g.has(SP_EXECUTE) && !(e.kind is .King) && e.hp > 0.0 && e.hp < g.full_hp(e) * EXECUTE_BELOW {
+    if g.has(SP_EXECUTE) && !e.is_boss() && e.hp > 0.0 && e.hp < g.full_hp(e) * EXECUTE_BELOW {
         e.hp = 0.0
         g.say(EXECUTE)
     }
@@ -510,20 +512,20 @@ priv fn bury(mut g: Game) {
     }
 }
 
-priv fn king_falls(mut g: Game, e: Enemy) {
+priv fn boss_falls(mut g: Game, e: Enemy) {
     g.say(KING_FALLS)
     g.shake = 0.5
-    burst(mut g, e.x, e.y, 70, 0x4f9be0)
+    burst(mut g, e.x, e.y, 70, e.kind.breed().color)
     burst(mut g, e.x, e.y, 30, 0xf4c84a)
     for side in [-14.0f32, 0.0f32, 14.0f32] {
-        g.pickups.push(Pickup { loot: .Heart, x: e.x + side, y: e.y, life: KING_HEART_LIFE })
+        g.pickups.push(Pickup { loot: .Heart, x: e.x + side, y: e.y, life: BOSS_HEART_LIFE })
     }
 }
 
 priv fn slain(mut g: Game, e: Enemy) {
     g.score += e.kind.points()
     if g.score > g.best { g.best = g.score }
-    if e.kind is .King { king_falls(mut g, e); return }
+    if e.is_boss() { boss_falls(mut g, e); return }
     let b: Breed = e.kind.breed()
     let big: bool = b.radius > 10.0
     burst(mut g, e.x, e.y, if big { 26 } else if e.kind is .Mite { 5 } else { 10 }, b.color)
@@ -538,11 +540,12 @@ priv fn touch_enemies(mut g: Game) {
     g.safe = std.f32.max(0.0, g.safe - DT)
     if g.safe > 0.0 { return }
     let pain: f32 = 0.0
+    let by: Kind = .Slime
     let body: f32 = 5.0 * g.stat(SIZE)
     for e in g.enemies {
-        if g.can_hit(e) && length(e.x - g.x, e.y - g.y) < e.kind.radius() + body { pain = std.f32.max(pain, e.touch()) }
+        if g.can_hit(e) && length(e.x - g.x, e.y - g.y) < e.radius() + body && e.touch() > pain { pain = e.touch(); by = e.kind }
     }
-    if pain > 0.0 { hurt(mut g, pain) }
+    if pain > 0.0 { hurt(mut g, pain, by) }
 }
 
 /// Pickups fly to the hero once in range. When a wave is cleared, all of them do.
