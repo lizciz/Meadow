@@ -1173,3 +1173,9 @@ test "a dodge avoids the whole hit and keeps the shield" {
     hurt(mut g, 50.0, .Slime)
     assert g.hp < 90.0
 }
+
+test "the version is three numbers, and the font can show it" {
+    let parts: Vec<str> = VERSION.split(".")
+    assert parts.len() == 3 && readable(VERSION)
+    for p in parts { assert std.num.parse_u64(p)? < 1000 }
+}
