@@ -170,6 +170,49 @@ test "a wave spends its budget, and only on kinds that come by then" (seed: u64)
     }
 }
 
+test "surges leave calm before, between and after them, and take no longer than an even wave" (seed: u64) {
+    let g = begun(seed.to_u32() + 1)
+    for w in 1u32..40 {
+        g.wave = w
+        plan_wave(mut g)
+        let n: u32 = 0
+        let took: f32 = 0.0
+        let even: f32 = 0.0
+        let before: bool = true
+        for b in g.coming {
+            if b.rush && !before { n += 1 }
+            before = b.rush
+            took += g.wait_after(b)
+            even += spawn_gap(w) * b.cost().to_f32() / 2.0
+        }
+        assert n == surges_in(w) && !g.coming[0].rush && !before
+        assert std.f32.abs(took - even) < even * 0.01 && g.calm < 3.5
+    }
+}
+
+test "a surge sounds its horn, waits a second, then comes fast and mostly from one side" {
+    let g = facing_one(.Slime, 180.0)
+    g.wave = 9
+    g.coming = []
+    for i in 0..60 { g.coming.push(Batch { kind: .Slime, n: 1, rush: i < 50 }) }
+    g.spawn_in = 0.0
+    g.tick(0)
+    assert g.take_sounds() & (1u64 << HORN.to_u32()) != 0 && g.enemies.len() == 1
+    run(mut g, 0, 55)
+    assert g.enemies.len() == 1
+    let ticks: u32 = 0
+    while g.to_come() > 10 { g.tick(0); ticks += 1 }
+    let from: u32 = 0
+    for e in g.enemies {
+        let hit: bool = match g.surge_side { .Left => e.x < -45.0, .Right => e.x > 45.0, .Top => e.y < -20.0, .Bottom => e.y > 20.0 }
+        if hit { from += 1 }
+    }
+    assert from >= 35 && ticks < (spawn_gap(9) * 50.0 * 60.0 / 2.0).to_u32()
+    g.tick(0)
+    while g.to_come() > 0 { g.tick(0) }
+    assert !g.surging
+}
+
 test "a new kind's first wave is mostly that kind and slimes" (seed: u64) {
     let g = begun(seed.to_u32() + 1)
     for k in KINDS {

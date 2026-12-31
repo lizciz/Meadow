@@ -77,6 +77,12 @@ pub const GHOST_WARN: f32 = 0.8
 /// How long someone hit by fear runs away.
 pub const FEAR_TIME: f32 = 2.0
 
+/// How much faster they come in a surge, seconds between the horn and the first of them, and seconds the side is
+/// shown.
+pub const SURGE_PACE: f32 = 3.0
+pub const SURGE_WARN: f32 = 1.0
+pub const SURGE_SHOW: f32 = 2.5
+
 /// Where an enemy is in its attack.
 @derive(Copy, Eq, Show)
 pub enum Stage { Roam, WindUp, Strike, Recover }
@@ -125,9 +131,11 @@ pub struct Enemy {
     pub id: u16 = 0
 }
 
-/// Enemies that will appear together.
+/// Enemies that will appear together. In a `rush` they are part of a surge.
 @derive(Copy)
-pub struct Batch { pub kind: Kind, pub n: u32 }
+pub struct Batch { pub kind: Kind, pub n: u32, pub rush: bool = false }
+
+pub fn Batch.cost(b: Batch) -> u32 { b.kind.breed().cost * b.n }
 
 /// A ball spat at you. `back` once you turned it around: then it hits enemies instead.
 @derive(Copy)
@@ -287,6 +295,54 @@ pub fn plan_wave(mut g: Game) {
         g.coming[i] = g.coming[j]
         g.coming[j] = b
     }
+    plan_surges(mut g)
+}
+
+/// Surges in a wave: none at first, so you can find your feet, and none beside a boss.
+pub fn surges_in(wave: u32) -> u32 { if wave < 3 || is_boss_wave(wave) { 0 } else { std.num.min(3, 1 + wave / 10) } }
+
+/// Marks parts of the wave as surges, with calm before, between and after them. It moves enemies about in time but
+/// adds none: the calm is slowed down by as much as the surges are faster.
+priv fn plan_surges(mut g: Game) {
+    g.surging = false
+    g.calm = 1.0
+    let n: u32 = surges_in(g.wave)
+    if n == 0 { return }
+    let total: f32 = 0.0
+    for b in g.coming { total += b.cost().to_f32() }
+    // The more surges, the smaller each one, but the more of the wave comes in them.
+    let share: f32 = match n { 1 => 0.3, 2 => 0.22, _ => 0.17 }
+    // Lengths of the calm parts, at random but never tiny.
+    let calms: [f32; 4] = [0.0; 4]
+    let sum: f32 = 0.0
+    for k in 0..n + 1 {
+        let part: f32 = 0.5 + roll(mut g)
+        calms[k.to_u64()] = part
+        sum += part
+    }
+    let k: u64 = 0
+    let rush: bool = false
+    let calm_left: f32 = total * (1.0 - share * n.to_f32())
+    let until: f32 = calms[0] / sum * calm_left
+    let seen: f32 = 0.0
+    let rushed: f32 = 0.0
+    let any: bool = false
+    let last: u64 = g.coming.len() - 1
+    for i in 0..g.coming.len() {
+        // Every part gets at least one batch, however big that is.
+        if any && seen >= until && (rush || k < n.to_u64()) {
+            if rush { k += 1 }
+            rush = !rush
+            any = false
+            until += if rush { share * total } else { calms[k] / sum * calm_left }
+        }
+        any = true
+        g.coming[i].rush = rush && i < last
+        let cost: f32 = g.coming[i].cost().to_f32()
+        seen += cost
+        if g.coming[i].rush { rushed += cost }
+    }
+    if rushed < total { g.calm = (total - rushed / SURGE_PACE) / (total - rushed) }
 }
 
 /// How likely `k` is to be bought next; 0 if it can't be.
@@ -316,18 +372,35 @@ priv fn next_batch(g: Game) -> Option<u64> {
     .None
 }
 
+/// How long to wait after batch `b`. Expensive ones take longer, so a wave of orcs lasts as long as a wave of slimes.
+pub fn Game.wait_after(g: Game, b: Batch) -> f32 {
+    spawn_gap(g.wave) * b.cost().to_f32() / 2.0 * (if b.rush { 1.0 / SURGE_PACE } else { g.calm })
+}
+
 pub fn spawn(mut g: Game) {
+    g.surge_t = std.f32.max(0.0, g.surge_t - DT)
     if is_boss_wave(g.wave) && !g.boss.came && g.phase_t > 0.8 { bring_boss(mut g) }
     g.spawn_in -= DT
     if g.spawn_in > 0.0 { return }
     let .Some(at) = next_batch(g) else { return }
     let b: Batch = g.coming[at]
-    let last: u64 = g.coming.len() - 1
-    g.coming[at] = g.coming[last]
-    g.coming.truncate(last)
-    // Expensive ones take longer, so a wave of orcs lasts as long as a wave of slimes.
-    g.spawn_in = spawn_gap(g.wave) * (b.kind.breed().cost * b.n).to_f32() / 2.0
-    let (x, y) = edge(mut g)
+    if b.rush && !g.surging {
+        // The horn comes first, and shows the side they come from.
+        g.surging = true
+        g.surge_side = edge_side(mut g)
+        g.surge_t = SURGE_SHOW
+        g.spawn_in = SURGE_WARN
+        g.say(HORN)
+        return
+    }
+    g.surging = b.rush
+    // The order matters, so the rest moves up.
+    for i in at..g.coming.len() - 1 { g.coming[i] = g.coming[i + 1] }
+    let left: u64 = g.coming.len() - 1
+    g.coming.truncate(left)
+    g.spawn_in = g.wait_after(b)
+    let side: Side = if b.rush && roll(mut g) < 0.85 { g.surge_side } else { edge_side(mut g) }
+    let (x, y) = edge_at(mut g, side)
     if b.kind is .Mite { g.say(CHITTER) }
     for _ in 0..b.n {
         let t: f32 = roll(mut g)

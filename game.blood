@@ -192,6 +192,12 @@ pub struct Game {
     /// Enemies of this wave that have not appeared yet.
     pub coming: Vec<Batch> = []
     pub spawn_in: f32 = 1.0
+    /// How much slower than usual they come outside surges, whether a surge is on, the side it comes from, and seconds
+    /// left of showing that.
+    pub calm: f32 = 1.0
+    pub surging: bool = false
+    pub surge_side: Side = .Left
+    pub surge_t: f32 = 0.0
     /// Seconds since the current phase began.
     pub phase_t: f32 = 0.0
     pub time: f32 = 0.0
@@ -212,7 +218,7 @@ pub struct Game {
     pub ticks: u32 = 0
     /// Sounds waiting to be played, and when each may play again (see `sound.blood`).
     pub sounds: u64 = 0
-    pub quiet_until: [u32; 53] = [0; 53]
+    pub quiet_until: [u32; 54] = [0; 54]
     pub seed: u32
     priv rng: u32
 }
@@ -440,14 +446,24 @@ priv fn move_player(mut g: Game, keys: u32) {
 
 /// A random point on the rectangle just outside the view.
 pub fn edge(mut g: Game) -> (f32, f32) {
-    let side: f32 = roll(mut g)
+    let side: Side = edge_side(mut g)
+    edge_at(mut g, side)
+}
+
+@derive(Copy, Eq, Show)
+pub enum Side { Left, Right, Top, Bottom }
+
+pub fn edge_side(mut g: Game) -> Side {
+    let r: f32 = roll(mut g)
+    if r < 0.3 { .Left } else if r < 0.6 { .Right } else if r < 0.8 { .Top } else { .Bottom }
+}
+
+/// A random point just outside one side of the view.
+pub fn edge_at(mut g: Game, side: Side) -> (f32, f32) {
     let along: f32 = roll(mut g) * 2.0 - 1.0
     let mx: f32 = VIEW_W + 16.0
     let my: f32 = VIEW_H + 24.0
-    let (ox, oy): (f32, f32) = if side < 0.3 { (0.0 - mx, along * my) }
-        else if side < 0.6 { (mx, along * my) }
-        else if side < 0.8 { (along * mx, 0.0 - my) }
-        else { (along * mx, my) }
+    let (ox, oy): (f32, f32) = match side { .Left => (0.0 - mx, along * my), .Right => (mx, along * my), .Top => (along * mx, 0.0 - my), .Bottom => (along * mx, my) }
     (g.x + ox, g.y + oy)
 }
 

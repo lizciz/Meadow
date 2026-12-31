@@ -961,7 +961,7 @@ pub fn draw(g: Game, mut px: [u32]) {
         text(mut px, label, cam.sx(p.x) - text_width(label, size) / 2, y, size,
             if p.blocked { 0x9aa6bd } else if p.source is .Always { if p.crit { 0xffd45e } else { 0xffffff } } else { p.source.color() })
     }
-    if g.in_menu() { draw_menu(mut px, g) } else { hud(mut px, g) }
+    if g.in_menu() { draw_menu(mut px, g) } else { hud(mut px, g); draw_surge(mut px, g) }
 }
 
 /// A damage number that stays short however big it gets.
@@ -1041,6 +1041,25 @@ priv fn hud(mut px: [u32], g: Game) {
     } else if g.wave == 1 && g.time < 5.0 {
         text_mid(mut px, "MOVE WITH WASD OR THE ARROW KEYS", 180, 1, 0xffffff)
         text_mid(mut px, "YOU ATTACK ALL BY YOURSELF. SPACE USES YOUR ABILITY", 190, 1, 0xf4e3a1)
+    }
+}
+
+/// Red arrowheads at the side of the screen a surge is coming from.
+priv fn draw_surge(mut px: [u32], g: Game) {
+    if g.surge_t <= 0.0 || !(g.phase is .Fight) || (g.surge_t * 5.0).to_i32() % 2 == 1 { return }
+    for k in -1i32..2 {
+        for i in 0i32..9 {
+            // Each arrowhead points inwards.
+            for j in 0 - i..i + 1 {
+                let (x, y): (i32, i32) = match g.surge_side {
+                    .Left => (14 - i, H / 2 + k * 30 + j)
+                    .Right => (W - 15 + i, H / 2 + k * 30 + j)
+                    .Top => (W / 2 + k * 30 + j, 46 - i)
+                    .Bottom => (W / 2 + k * 30 + j, H - 40 + i)
+                }
+                put(mut px, x, y, if i == 8 || j == i || j == 0 - i { 0x231f36 } else { 0xff4d5e })
+            }
+        }
     }
 }
 

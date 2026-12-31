@@ -59,8 +59,9 @@ pub const PUSH: u64 = 49
 pub const SHRIEK: u64 = 50
 pub const THWACK: u64 = 51
 pub const CLINK: u64 = 52
+pub const HORN: u64 = 53
 /// At most 64, because they travel as the bits of one number.
-pub const SOUND_COUNT: u64 = 53
+pub const SOUND_COUNT: u64 = 54
 
 @derive(Copy)
 pub struct Sound {
@@ -73,7 +74,7 @@ pub struct Sound {
     pub varied: bool = false
 }
 
-pub const SOUNDS: [Sound; 53] = [
+pub const SOUNDS: [Sound; 54] = [
     Sound { ms: 170, peak: 0.13, gap: 5, varied: true }
     Sound { ms: 130, peak: 0.26, gap: 4, varied: true }
     Sound { ms: 340, peak: 0.24, gap: 6, varied: true }
@@ -127,6 +128,7 @@ pub const SOUNDS: [Sound; 53] = [
     Sound { ms: 340, peak: 0.16, gap: 12, varied: true }
     Sound { ms: 360, peak: 0.34, gap: 6, varied: true }
     Sound { ms: 130, peak: 0.15, gap: 6, varied: true }
+    Sound { ms: 1000, peak: 0.42 }
 ]
 
 /// Notes that a sound should play now, unless it played a moment ago.
@@ -459,6 +461,14 @@ priv fn perform(mut tr: audio.sfx.Track, ix: u64) {
             tr.strike(0, .Metal, 2050.0, 95.0, 0.7, 0.0, 0.8)
             tr.strike(ms(6.0), .Metal, 3120.0, 60.0, 0.5, 0.0, 0.4)
             tr.tap(0, 520.0, 0.3, 40.0, 0.5, 0.0, 0.5)
+        }
+        HORN => {
+            // A war horn far away: a low note, then the fifth above it.
+            for (f, gain) in [(146.8f64, 0.9f64), (147.9, 0.6), (293.7, 0.4)] {
+                tr.glide_tone(0, 360.0, f * 0.94, f, 0.0, 0.0, gain)
+                tr.glide_tone(ms(330.0), 660.0, f * 1.46, f * 1.5, 0.0, 0.0, gain)
+            }
+            tr.sweep(ms(300.0), 650.0, 500.0, 1300.0, 1.2, 0.0, 0.0, 0.25)
         }
         _ => ()
     }
