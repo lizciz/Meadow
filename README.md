@@ -2,12 +2,18 @@
 
 A small 2.5D survival game written in [Blood](https://github.com/anomalyco/blood) and compiled to WebAssembly.
 
-The whole game is one HTML file that runs offline in a desktop browser.
+**[Download the game](https://github.com/lizciz/Meadow/releases/latest/download/meadow.html)** and open the file in a
+desktop browser. That one file is the whole game, and it runs offline.
+
+| | |
+|---|---|
+| ![A mage dodging the orbs of the witch](screenshots/witch.png) | ![A mage fighting the shaman orc between pools of poison](screenshots/shaman-orc.png) |
+| ![A knight swinging a sword as a golden orc comes closer](screenshots/golden-orc.png) | ![Choosing one of three special upgrades](screenshots/special-upgrades.png) |
 
 **Made mostly by AI:** nearly all of the code, pixel art, sounds and text was written by Claude, Anthropic's AI model,
 from a person's ideas, decisions and playtesting.
 
-## Build and play
+## Build it yourself
 
 You need [Blood](https://github.com/anomalyco/blood) 0.0.26 and Clang 16 or later. The script is only tested on Linux.
 
@@ -16,7 +22,7 @@ You need [Blood](https://github.com/anomalyco/blood) 0.0.26 and Clang 16 or late
 blood check && blood lint && blood test
 ```
 
-To share the game, `dist/meadow.html` is the only file you need. It needs nothing but a desktop browser.
+Every push to `main` is tested, built and published as the latest release by `.github/workflows/release.yml`.
 
 ## Controls
 
