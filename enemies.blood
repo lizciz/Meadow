@@ -48,12 +48,12 @@ pub const ENEMIES: [Breed; 16] = [
     Breed { hp: 45.0, damage: 30.0, speed: 34.0, radius: 9.0, armor: 1.0, give: 0.5, points: 5, from: 6, cost: 5, often: 2.5, luck: 2.0, color: 0xb07a4a },
     Breed { hp: 25.0, damage: 15.0, speed: 32.0, radius: 8.0, points: 4, from: 8, cost: 5, often: 2.0, luck: 2.0, color: 0xe0c04a },
     Breed { hp: 40.0, damage: 15.0, speed: 22.0, radius: 9.0, armor: 3.0, give: 0.5, points: 4, from: 11, cost: 5, often: 1.5, luck: 2.0, color: 0xb06ae0 },
-    Breed { hp: 220.0, damage: 45.0, speed: 22.0, radius: 14.0, armor: 7.0, give: 0.15, points: 15, from: 13, cost: 14, often: 1.2, luck: 8.0, color: 0x5e8f4a },
+    Breed { hp: 220.0, damage: 38.0, speed: 22.0, radius: 14.0, armor: 7.0, give: 0.15, points: 15, from: 13, cost: 18, often: 1.2, luck: 8.0, color: 0x5e8f4a },
     Breed { hp: 30.0, damage: 25.0, speed: 40.0, radius: 7.0, points: 5, from: 16, cost: 6, often: 2.0, luck: 2.0, color: 0xcfe3f5 },
     Breed { hp: 24.0, damage: 18.0, speed: 28.0, radius: 8.0, armor: 10.0, give: 0.6, points: 3, from: 9, cost: 4, group: 2, more: 2, often: 2.5, color: 0x6f82a8 },
     // Bosses. `from` is the first wave they may come in.
     Breed { hp: 300.0, damage: 35.0, speed: 20.0, radius: 17.0, armor: 4.0, give: 0.06, points: 60, from: 10, color: 0x8a5cc0, boss: true },
-    Breed { hp: 240.0, damage: 42.0, speed: 26.0, radius: 21.0, armor: 14.0, give: 0.03, points: 60, from: 10, color: 0xb5493c, boss: true },
+    Breed { hp: 215.0, damage: 42.0, speed: 26.0, radius: 21.0, armor: 14.0, give: 0.03, points: 60, from: 10, color: 0xb5493c, boss: true },
     Breed { hp: 210.0, damage: 30.0, speed: 44.0, radius: 15.0, give: 0.1, points: 60, from: 15, color: 0x8359c0, boss: true },
     Breed { hp: 360.0, damage: 34.0, speed: 0.0, radius: 20.0, armor: 2.0, give: 0.0, points: 60, from: 10, color: 0x2f9080, boss: true },
     Breed { hp: 210.0, damage: 28.0, speed: 58.0, radius: 13.0, give: 0.15, points: 60, from: 15, color: 0x6a55b8, boss: true },
@@ -326,14 +326,17 @@ priv fn buy(mut g: Game, kind: Kind, left: u32) -> u32 {
     n * b.cost
 }
 
-/// Decides who comes in this wave. When a kind is new, it is mostly that one and slimes, so you can
+/// Most of a wave's budget that goes to a kind that is new. Ten orcs at once is no way to meet your first.
+pub const DEBUT_MOST: u32 = 84
+
+/// Decides who comes in this wave. When a kind is new, it is only that one and small fry, so you can
 /// learn it.
 pub fn plan_wave(mut g: Game) {
     let left: u32 = wave_budget(g.wave)
     g.coming = []
     let new: Option<Kind> = debut(g.wave)
     if new is .Some(kind) {
-        let part: u32 = left * 3 / 5
+        let part: u32 = std.num.min(DEBUT_MOST, left * 3 / 5)
         while part >= kind.breed().cost * kind.breed().group {
             let spent: u32 = buy(mut g, kind, part)
             part -= spent
@@ -412,9 +415,9 @@ priv fn plan_surges(mut g: Game) {
 }
 
 /// How likely `k` is to be bought next; 0 if it can't be.
-priv fn pull(k: Kind, wave: u32, left: u32, only_slimes: bool) -> f32 {
+priv fn pull(k: Kind, wave: u32, left: u32, only_small: bool) -> f32 {
     let b: Breed = k.breed()
-    if wave < b.from || b.cost * b.group > left || (only_slimes && !(k is .Slime)) { return 0.0 }
+    if wave < b.from || b.cost * b.group > left || (only_small && b.cost > 2) { return 0.0 }
     // Slimes make room for the others over time, and those with a real attack come more and more.
     if k is .Slime { std.f32.max(2.0, b.often - wave.to_f32() * 0.25) } else if b.cost >= 5 { b.often * (1.0 + (wave - b.from).to_f32() * 0.06) } else { b.often }
 }

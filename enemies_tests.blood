@@ -213,7 +213,7 @@ test "a surge sounds its horn, waits a second, then comes fast and mostly from o
     assert !g.surging
 }
 
-test "a new kind's first wave is mostly that kind and slimes" (seed: u64) {
+test "a new kind's first wave is that kind and small ones" (seed: u64) {
     let g = begun(seed.to_u32() + 1)
     for k in KINDS {
         let from: u32 = k.breed().from
@@ -222,10 +222,10 @@ test "a new kind's first wave is mostly that kind and slimes" (seed: u64) {
         plan_wave(mut g)
         let new: u32 = 0
         for b in g.coming {
-            assert b.kind == k || b.kind is .Slime
+            assert b.kind == k || b.kind.breed().cost <= 2
             if b.kind == k { new += b.n * k.breed().cost }
         }
-        assert new * 2 > wave_budget(from) - 14
+        assert new * 2 > std.num.min(wave_budget(from), DEBUT_MOST * 2) - 28 && new <= DEBUT_MOST
     }
 }
 

@@ -123,7 +123,7 @@ priv fn shaman(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, speed: f32) 
             (dx * speed, dy * speed)
         }
         .WindUp => { if done { throw_bottles(mut g, e); e.go(.Recover, STIR_TIME) }; (0.0, 0.0) }
-        _ => { if done { e.go(.Roam, 0.0); e.wait = 1.8 }; (0.0, 0.0) }
+        _ => { if done { e.go(.Roam, 0.0); e.wait = 1.2 }; (0.0, 0.0) }
     }
 }
 
@@ -136,7 +136,7 @@ pub const RHINO_SPEED: f32 = 280.0
 pub const RHINO_RUN: f32 = 340.0
 pub const RHINO_WARN: f32 = 0.75
 /// Degrees it turns per second: at first, and between two charges in a row.
-pub const RHINO_TURN: f32 = 75.0
+pub const RHINO_TURN: f32 = 105.0
 pub const RHINO_SPIN: f32 = 260.0
 pub const RHINO_TIRED: f32 = 3.2
 pub const RHINO_STUNNED: f32 = 4.5
@@ -199,7 +199,7 @@ priv fn rhino(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, speed: f32, p
             }
             (e.to_x * RHINO_SPEED * pace, e.to_y * RHINO_SPEED * pace)
         }
-        .Recover => { if done { e.go(.Roam, 0.0); e.wait = 1.6 }; (0.0, 0.0) }
+        .Recover => { if done { e.go(.Roam, 0.0); e.wait = 0.8 }; (0.0, 0.0) }
     }
 }
 
@@ -210,7 +210,7 @@ pub const DIVE_RUN: f32 = 280.0
 pub const DIVE_WARN: f32 = 0.38
 pub const DIZZY_TIME: f32 = 2.6
 /// Seconds it flutters around you before it flies off.
-priv const FLUTTER: f32 = 2.6
+priv const FLUTTER: f32 = 1.5
 
 /// Dives in a row, at random: 2 to 5, and more often many as it comes back.
 priv fn dives(mut g: Game) -> u32 { 2 + roll_index(mut g, std.num.min(4, 2 + boss_level(g.wave)).to_u64()).to_u32() }
@@ -398,7 +398,7 @@ priv fn witch(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, speed: f32) -
             // She holds still to point.
             return (0.0, 0.0)
         }
-        .Recover => { if done { e.go(.Roam, 0.0); e.wait = 1.4 }; return (0.0, 0.0) }
+        .Recover => { if done { e.go(.Roam, 0.0); e.wait = 0.9 }; return (0.0, 0.0) }
     }
     if d > WITCH_GAP + 20.0 { return (dx * speed, dy * speed) }
     if d < WITCH_GAP - 20.0 { return (0.0 - dx * speed, 0.0 - dy * speed) }
