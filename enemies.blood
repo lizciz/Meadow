@@ -276,7 +276,7 @@ pub fn Game.armor_of(g: Game, e: Enemy) -> f32 {
 
 /// Shares of its health, damage and armor that an enemy gains every wave. Only health grows fast: with
 /// 10% for all three, hardly anyone gets past wave 10.
-pub const TOUGHER: f32 = 0.10
+pub const TOUGHER: f32 = 0.12
 pub const FIERCER: f32 = 0.02
 pub const HARDER: f32 = 0.04
 

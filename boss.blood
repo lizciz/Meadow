@@ -39,8 +39,15 @@ pub struct Boss {
 
 pub fn is_boss_wave(wave: u32) -> bool { wave % BOSS_EVERY == 0 }
 
-/// A boss's full health: as much more on every boss wave as it has on the first.
-pub fn boss_health(kind: Kind, wave: u32) -> f32 { kind.max_hp() * std.num.max(1, wave / BOSS_EVERY).to_f32() }
+/// Share of extra health a boss gets for every boss wave so far. Your hits reach ever more enemies at once, so without
+/// it late bosses fall while you are busy with the others.
+pub const BOSS_TOUGHER: f32 = 0.15
+
+/// A boss's full health: as much more on every boss wave as it has on the first, and a growing extra on top.
+pub fn boss_health(kind: Kind, wave: u32) -> f32 {
+    let visit: f32 = std.num.max(1, wave / BOSS_EVERY).to_f32()
+    std.f32.round(kind.max_hp() * visit * (1.0 + BOSS_TOUGHER * visit))
+}
 
 /// Leaps in a row: one for the first boss, two for the next two, and so on, up to four.
 pub fn leaps_in_a_row(wave: u32) -> u32 { std.num.clamp(1 + wave / (BOSS_EVERY * 2), 1, 4) }

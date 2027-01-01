@@ -657,15 +657,22 @@ test "later waves bring more enemies, each a little stronger" {
     g.safe = 1000.0
     for _ in 0..60 { g.spawn_in = 0.0; g.tick(0) }
     assert g.enemies.len() > 50
-    for e in g.enemies { assert e.hp == hp_in(e.kind, 34) && e.hp > e.kind.max_hp() * 1.4 && e.hp < e.kind.max_hp() * 4.5 }
+    for e in g.enemies { assert e.hp == hp_in(e.kind, 34) && e.hp > e.kind.max_hp() * 1.4 && e.hp < e.kind.max_hp() * 5.0 }
 }
 
 test "enemies gain the same every wave, never more and more" {
-    assert hp_in(.Slime, 1) == 20.0 && hp_in(.Slime, 11) == 40.0 && hp_in(.Slime, 21) == 60.0
+    assert hp_in(.Slime, 1) == 20.0 && hp_in(.Slime, 11) == 44.0 && hp_in(.Slime, 21) == 68.0
     // It counts from the wave a kind first comes in.
-    assert hp_in(.Orc, 13) == 220.0 && hp_in(.Orc, 23) == 440.0
+    assert hp_in(.Orc, 13) == 220.0 && hp_in(.Orc, 23) == 484.0
     assert fierceness(1) == 1.0 && close_to(fierceness(26) - 1.0, (fierceness(51) - 1.0) / 2.0)
-    assert hp_in(.King, 5) == 300.0 && hp_in(.King, 10) == 600.0 && hp_in(.King, 20) == 1200.0
+}
+
+test "a boss gains more health on every visit" {
+    assert hp_in(.King, 5) == 345.0 && hp_in(.King, 10) == 780.0 && hp_in(.King, 20) == 1920.0
+    for k in 2u32..10 {
+        let (a, b, c): (f32, f32, f32) = (hp_in(.Maw, k * 5 - 5), hp_in(.Maw, k * 5), hp_in(.Maw, k * 5 + 5))
+        assert c - b > b - a
+    }
 }
 
 test "a slime hits harder in a later wave" {

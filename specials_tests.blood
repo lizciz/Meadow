@@ -185,7 +185,7 @@ test "bleeding takes a share of full health, and less from the king" {
     put_enemy(mut g, .King, 150.0, 0.0)
     for i in 0u64..3 { g.enemies[i].bleed = BLEED_TIME; g.enemies[i].bleed_in = 0.5 }
     for _ in 0..40 { suffer(mut g) }
-    assert close_to(g.enemies[0].hp, 60.0 * 0.92) && close_to(g.enemies[1].hp, 220.0 * 0.92) && close_to(g.enemies[2].hp, 300.0 * 0.98)
+    assert close_to(g.enemies[0].hp, 60.0 * 0.92) && close_to(g.enemies[1].hp, 220.0 * 0.92) && close_to(g.enemies[2].hp, 300.0 - hp_in(.King, 1) * 0.02)
     for _ in 0..400 { suffer(mut g) }
     assert close_to(g.enemies[0].hp, 60.0 * 0.6)
 }
