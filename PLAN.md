@@ -1,4 +1,184 @@
-# Plan: harder waves, champions, new bosses, chaos orbs
+# Plan: tougher bosses, waves with a theme, four new enemies
+
+Made 2027-01-01 from the third playtest. Built one phase at a time; the commits show how far it is. Older plans follow after this one.
+
+## What was measured first
+
+160 bot runs per row, in a scratch copy. Bots play worse than you, and a few runs more or less between rows is chance.
+
+| Variant | Middle run ends at wave | Runs reaching 31 | Runs over by wave 10 |
+|---|---|---|---|
+| Today | 25 | 70 | 20 |
+| Enemy health +12% a wave instead of +10% | 25 | 65 | 21 |
+| The same, and 10% more health from the start | 23 | 61 | 18 |
+| Bosses +50% health | 21 | 55 | 34 |
+| **Phase 2 below:** +12% a wave, and a boss bonus that grows | 22 | 53 | 27 |
+
+Seconds a boss lives, and the share of its damage it took while something else was closer to the bot:
+
+| Boss wave | 5 | 10 | 15 | 20 | 25 | 30 |
+|---|---|---|---|---|---|---|
+| Today | 28 s, 26% | 58 s, 8% | 62 s, 18% | 63 s, 27% | 52 s, 32% | 47 s, 34% |
+| Phase 2 | 31 s, 26% | 67 s, 6% | 78 s, 14% | 77 s, 23% | 76 s, 25% | 61 s, 32% |
+
+- **You are right about collateral damage, and it gets worse:** from wave 20 on about a third of a boss's health goes
+  that way, and late bosses die *faster* than those in the middle.
+- **A flat bonus hits the wrong boss.** With +50%, the first king ends 25 runs instead of 15. So the bonus grows.
+- **Waves really are a jumble:** from wave 17 on, about 10 kinds in each, and 88% of the time the next group is
+  another kind than the last.
+
+## Decisions
+
+1. **Enemies grow faster, but don't start tougher.** Early waves stay as they are.
+2. **Waves get a theme:** hand-made combinations, picked and filled at random.
+3. **New enemies use sounds we have.** All 64 are taken. More would need a second number for the bits; only worth it
+   if the reused ones sound wrong.
+4. **What a broodmother hatches gives no points, hearts or re-rolls.** Otherwise a rogue could farm her forever.
+5. **New kinds come at waves 7, 12, 18 and 21.** That leaves waves 14, 17, 19 and most later ones free for themes, and
+   gives late waves something new.
+
+---
+
+## Phase 1: Effects start at the projectile
+
+Today `call_lightning` always draws from the hero. It changes only what you see: the same enemies are hit for the same damage.
+
+- `afflict_from(g, i, odds, x, y)` in `effects.blood` takes the starting point. `afflict` stays and means "from the hero",
+  for sword, dagger and Tearing Field. `land_hit` in `weapons.blood` gets the point too.
+
+  | Hit by | Lightning starts at |
+  |---|---|
+  | Arrow, split arrow, thrown knife, blade wave | Where it is now |
+  | Orb, echo, cluster, orbiting orb | The middle of the explosion |
+  | Chaos orb | The orb, also for its pulses |
+
+- An arrow is already touching its enemy, so that first bolt would be about 10 pixels long. A small flash marks the spot
+  instead, and the jumps are what you see.
+- Burn, poison and bleeding already sit on the enemy, and arrows already push the way they fly. Nothing to change there.
+
+**Tests:** the first bolt starts at the arrow, knife or explosion, but at the hero for a sword. The bot report comes out
+exactly as before.
+
+## Phase 2: Health
+
+- `TOUGHER` 0.10 to **0.12**. Ten waves after it first came, an enemy has 10% more health than today, and after twenty 13%.
+- `boss_health` is multiplied by **1 + 0.15 x visit**:
+
+  | Boss wave | 5 | 10 | 15 | 20 | 25 | 30 |
+  |---|---|---|---|---|---|---|
+  | More than today | +15% | +30% | +45% | +60% | +75% | +90% |
+
+- Armor and damage stay. If bosses still die too easily for you, 0.15 is the number to raise.
+
+**Tests:** the fixed numbers in `game_tests.blood` change; a boss gains more on every visit.
+
+## Phase 3: Waves with a theme
+
+**Each wave picks a theme** from a table: a main kind (about half the budget), a second one (about 30%) and small fry for the rest.
+
+| Theme | Main | Second | Small fry | Later also |
+|---|---|---|---|---|
+| Slime tide | Slime | Brute | Slime | |
+| Night | Bat | Ghost | Bat | Drifter |
+| Swarm | Mite | Bat | Mite | Armored mite, broodmother |
+| Stampede | Boar | Brute | Mite | |
+| Armory | Beetle | Orc | Slime | Armored mite |
+| Swamp | Snail | Spitter | Slime | Bramble |
+| Siege | Spitter | Brute | Slime | Bramble |
+| Mixed | anyone, as today | | | |
+
+- **Random:** which theme, how much of each, the order and the sides. Never one of the last two themes. Mixed comes
+  about one time in six, so chaos becomes an event.
+- A theme can come once its main kind has. If the second hasn't, its share goes to the main kind.
+- **Groups stay together.** Enemies of one kind come in squads worth about 12 to 24 of the budget, one after the other from
+  the same side. Then the next squad comes, often from elsewhere. Today every group picks its own side.
+- **Surges** work as they do now, and so become mostly one kind: a stampede of boars, a cloud of bats.
+- **A new kind's first wave** is still that kind and small fry, but only one or two kinds of small fry.
+- Boss waves use themes as well. Budget, pace and length of a wave don't change.
+
+In code: a `THEMES` table, `plan_wave` buys by share instead of by `pull`, and `Batch` gets a squad number that `spawn`
+uses to keep the side. Mixed still uses `pull`.
+
+**Tests:** the whole budget is spent; at most 4 kinds outside Mixed; neighbors are of the same kind at least 60% of the
+time; no theme from the last two waves; the surge tests pass unchanged.
+
+## Phases 4 to 7: The new enemies
+
+Names and numbers are suggestions. You walk at 78 (mage 74, rogue 90).
+
+| Phase | Enemy | From wave | Health | Armor | Damage | Speed | Cost | Group |
+|---|---|---|---|---|---|---|---|---|
+| 4 | **Armored mite** | 12 | 8 | 5 | 10 | 62 | 3 | 4 to 6 |
+| 5 | **Drifter** | 7 | 22 | 0 | 20 | up to 170 | 4 | 1 to 3 |
+| 6 | **Broodmother** | 18 | 200 | 0 | 25 | 14 | 16 | 1 |
+| 7 | **Bramble** | 21 | 60 | 0, rooted 3 | 18 | 26 | 8 | 1 to 2 |
+
+### Phase 4: Armored mite
+The easiest, so it also shows that adding a kind works everywhere: table, name, colors, art, shadow, themes. A mite with a
+steel-blue shell like the beetle's, slightly larger so you can tell them apart in a crowd.
+
+### Phase 5: Drifter
+- Hovers, and keeps its momentum. It turns at most 120 degrees a second and pushes itself forward, so it speeds up on a
+  straight line, overshoots you and swings around in a wide curve.
+- **Knockback becomes part of its momentum** instead of fading at once, so a hit sends it tumbling away.
+- It bounces off trees and rocks. Stunned, it glides on without steering.
+- Needs its own velocity on `Enemy`. Knockback is turned into it in `move_enemies`, so the six places that push don't change.
+- **Care:** an archer's constant hits may keep it away for good. That is what its share of knockback is for.
+
+**Tests:** it is faster after a second of straight flight; a step aside makes it miss; a hit moves it much further than a slime.
+
+### Phase 6: Broodmother
+- A huge mite that hatches 4 to 6 mites every 5 to 7 seconds, and **1 or 2 each time a weapon hits her**. Fire,
+  poison and lightning don't count, so they are the quiet way to kill her.
+- So it is the number of hits that matters, as you wanted: a rogue gets many, a knight few.
+- **Limits:** one hatching from hits per 0.15 s, 30 of her mites alive at once, 3 broodmothers at once.
+- Hatching is only noted during a hit and happens after all hits of that tick. Lightning keeps lists as long as the
+  enemy list, which must not grow in the middle of it.
+
+**Tests:** ten small hits hatch more than two big ones of the same total; burning hatches none; the limits hold; her mites never
+drop anything; the wave ends once all are dead.
+
+### Phase 7: Bramble
+- **Walks** on its vines until it is within 170 and in view. Then it **takes root** in 0.8 s: no knockback, and some armor.
+- **Lobs a spiky ball** every 2.6 s in a high arch, 1.2 s in the air, at a marked spot: by turns where you are and where you
+  are heading. This is the shaman's bottle (`Lob`) with another cargo.
+- **The ball stays 5 s** and hurts for 12 if you walk into it. That goes through armor, dodge and shield like any hit.
+- **Further away than 230** for a second, it pulls up its roots and follows.
+- A stun delays the next shot, and fear doesn't move it while it is rooted. At most 5 at once, so there is always somewhere to walk.
+
+**Tests:** the ball can be walked away from once its spot is marked; it lies there for 5 s and then is gone; the bramble follows if
+you leave, and doesn't flip back and forth at the limit.
+
+**Champions:** drifter and bramble (three balls at once) may be champions. The other two not: one comes in crowds, the other is a giant already.
+
+## Phase 8: Tuning
+
+- Teach the bots each new danger as it is built, above all spiky balls and where a drifter is heading.
+- Run the report after phases 3 and 7. Themes change how hard waves are, so the health numbers need another look.
+- Targets: the middle run still ends at wave 20 or later; no theme or new enemy ends more runs than orcs do; bosses on wave 25
+  live about as long as on wave 15.
+- Update `README.md`.
+
+## Order
+
+1 and 2 are small, so play them first. Then 3, and play again, as it changes the feel of everything. After that one
+enemy at a time, each added to its themes at once. Every finished step is its own commit, and `VERSION` goes up with
+each version you put online: 0.3.1 after phase 2, 0.4.0 after phase 3, and then one minor step per release with new enemies.
+
+## For later: melee against ranged
+
+Not part of this plan; to be discussed. Ranged builds feel stronger than melee, and ideally both would be equally strong. Ideas so far:
+
+- New enemies that are harder on those who keep their distance.
+- More armor or another resistance for knight and rogue.
+- Slower walking for archer and mage.
+
+What the bots say today: knights end at wave 18 on average, mages at 23, archers at 24, rogues at 25. So for bots it is the
+knight who falls behind, not melee as such. Rogues with Throwing Knives count as ranged, though, so look at those apart.
+
+---
+
+# Earlier plan: harder waves, champions, new bosses, chaos orbs
 
 Made 2026-12-31 from the second playtest. **All nine phases are built**, but only bots have played them. The phases
 below are the plan as it was made; where the game differs, the next section is right. Older plans follow after that.
