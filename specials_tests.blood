@@ -97,8 +97,8 @@ test "a late start lets you choose a special for every boss and an upgrade for e
 test "specials to start with bring what they build on, and never what you can't have" {
     let g = late(0, 1, [SP_SINGULARITY, SP_PUSH])
     assert g.phase is .Fight && g.wave == 1 && !g.has(SP_SINGULARITY) && g.has(SP_PUSH) && g.has(SP_FIELD)
-    let m = late(2, 1, [SP_CHAOS, SP_SINGULARITY])
-    assert m.has(SP_CHAOS) && !m.has(SP_SINGULARITY)
+    let m = late(2, 1, [SP_CHAOS, SP_CLUSTER])
+    assert m.has(SP_CHAOS) && !m.has(SP_CLUSTER)
     // Every one of them works by its name alone.
     for i in 0..SPECIAL_COUNT { assert special_named(SPECIALS[i].name) == .Some(i) }
     assert special_named("chaos-orbs") == .Some(SP_CHAOS) && special_named("Singularity ") == .Some(SP_SINGULARITY)
@@ -548,17 +548,43 @@ test "with lightning, chaos orbs strike by themselves" {
     assert g.bolts.len() == 2 && g.enemies[0].hp < 1000.0 && g.bolts[0].x0 == 90.0
 }
 
-test "chaos orbs and explosions for orbs exclude each other" {
+test "a chaos orb hurts less at the edge of its reach" {
+    let g = in_chaos(.Brute)
+    put_enemy(mut g, .Brute, 90.0, 45.0)
+    g.enemies[1].hp = 1000.0
+    for _ in 0..26 { run_shots(mut g) }
+    let (near, far): (f32, f32) = (1000.0 - g.enemies[0].hp, 1000.0 - g.enemies[1].hp)
+    assert far > 0.0 && far < near * 0.6
+}
+
+test "with a singularity, a chaos orb pulls from farther away, stops at the end and explodes" {
+    let g = in_chaos(.Brute)
+    let alone = in_chaos(.Brute)
+    grant(mut g, SP_SINGULARITY)
+    g.stats[ORB_PULL] = 60.0
+    for k in 0..2 { if k == 0 { put_enemy(mut g, .Slime, 90.0, 60.0) } else { put_enemy(mut alone, .Slime, 90.0, 60.0) } }
+    g.shots[0].vx = 20.0
+    g.shots[0].left = 0.5
+    for _ in 0..30 { run_shots(mut g); run_shots(mut alone) }
+    assert g.enemies[1].y < 50.0 && alone.enemies[1].y == 60.0
+    for _ in 0..3 { run_shots(mut g) }
+    let (x, hp): (f32, f32) = (g.shots[0].x, g.enemies[0].hp)
+    for _ in 0..30 { run_shots(mut g) }
+    // It goes on hurting while it stands still.
+    assert g.shots.len() == 1 && g.shots[0].x == x && g.enemies[0].hp < hp && g.booms.len() == 0
+    for _ in 0..8 { run_shots(mut g) }
+    assert g.shots.len() == 0 && g.booms.len() == 1
+}
+
+test "chaos orbs and cluster exclude each other, but chaos orbs and a singularity don't" {
     let g = as_class(2, 90.0)
     g.wave = 20
     assert g.may_get(SP_CHAOS) && g.may_get(SP_CLUSTER) && g.may_get(SP_SINGULARITY)
     g.owned[SP_CHAOS] = true
-    assert !g.may_get(SP_CLUSTER) && !g.may_get(SP_SINGULARITY) && g.may_get(SP_ORBIT)
-    for other in [SP_CLUSTER, SP_SINGULARITY] {
-        g.owned = [false; 31]
-        g.owned[other] = true
-        assert !g.may_get(SP_CHAOS)
-    }
+    assert !g.may_get(SP_CLUSTER) && g.may_get(SP_SINGULARITY) && g.may_get(SP_ORBIT)
+    g.owned = [false; 31]
+    g.owned[SP_CLUSTER] = true
+    assert !g.may_get(SP_CHAOS) && g.may_get(SP_SINGULARITY)
 }
 
 test "lightning starts at the arrow, knife or explosion that hit, but at the hero for a sword" {

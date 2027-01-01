@@ -730,6 +730,11 @@ priv fn draw_shot(mut px: [u32], g: Game, s: Shot, cam: Cam) {
             // Its reach, brightest right after a pulse.
             let fresh: f32 = std.f32.clamp(1.0 - (CHAOS_GAP - s.arm) * 5.0, 0.0, 1.0)
             ring(mut px, x, y, g.stat(BURST_SIZE) * s.size, 0x5fe0e8, 50 + (fresh * 150.0).to_u32())
+            // With a singularity, how far it pulls. The ring closes in once it has stopped.
+            if g.has(SP_SINGULARITY) {
+                let part: f32 = if s.round > 0 { std.f32.clamp(s.left / g.stat(ORB_DELAY), 0.0, 1.0) } else { 1.0 }
+                ring(mut px, x, y, 12.0 + (g.stat(PULL_SIZE) - 12.0) * part, 0xb68cf0, if s.round > 0 { 170 } else { 70 })
+            }
             oval(mut px, x, y - 8, big + 2 + beat, big + 2 + beat, 0xff6fd0, 60)
             oval(mut px, x, y - 8, big, big, 0x2a5fb0, 200)
             // Sparks of two colors, somewhere else every few frames.
@@ -739,7 +744,7 @@ priv fn draw_shot(mut px: [u32], g: Game, s: Shot, cam: Cam) {
                 let r: f32 = (0.35 + ((h >> 8) & 255).to_f32() / 256.0 * 0.85) * big.to_f32()
                 rect(mut px, x + (std.f32.cos(a) * r).to_i32(), y - 8 + (std.f32.sin(a) * r).to_i32(), 2, 1 + k % 2, if k % 2 == 0 { 0x5fe0e8 } else { 0xff8fe0 })
             }
-            oval(mut px, x, y - 8, big / 3 + 1, big / 3 + 1, 0xffffff, 256)
+            oval(mut px, x, y - 8, big / 3 + 1, big / 3 + 1, if g.has(SP_SINGULARITY) { 0x1b1230 } else { 0xffffff }, 256)
         }
         .Orb if s.round > 0 => {
             oval(mut px, x, y, 3, 1, 0x10261f, 80)

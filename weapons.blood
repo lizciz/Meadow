@@ -84,7 +84,7 @@ pub struct Shot {
     pub power: f32 = 1.0
     /// Size of its explosion, compared to other orbs.
     pub size: f32 = 1.0
-    /// How many explosions it came out of, seconds until it can touch anyone, and seconds left of hanging still. For a
+    /// How many explosions it came out of (1 for a chaos orb that has stopped), seconds until it can touch anyone, and seconds left of hanging still. For a
     /// chaos orb the last two are the seconds until its next pulse and its next bolt.
     pub round: u32 = 0
     pub arm: f32 = 0.0
@@ -606,7 +606,8 @@ priv fn fly_orb(mut g: Game, mut s: Shot) -> bool {
     true
 }
 
-/// Moves a chaos orb one tick. It grows, goes through everyone and hurts all in reach again and again.
+/// Moves a chaos orb one tick. It grows, goes through everyone and hurts all in reach again and again. With a singularity
+/// it pulls them along, and in the end it stops, goes on for the orb delay and explodes.
 priv fn drift(mut g: Game, mut s: Shot) -> bool {
     s.x += s.vx * DT
     s.y += s.vy * DT
@@ -615,6 +616,8 @@ priv fn drift(mut g: Game, mut s: Shot) -> bool {
     let pulse: bool = s.arm <= DT
     s.arm = if pulse { CHAOS_GAP } else { s.arm - DT }
     if pulse { g.say(PULSE) }
+    let singular: bool = g.has(SP_SINGULARITY)
+    if singular { pull_in(mut g, s.x, s.y, 0.0) }
     for i in 0..g.enemies.len() {
         let e: Enemy = g.enemies[i]
         let dx: f32 = s.x - e.x
@@ -622,7 +625,7 @@ priv fn drift(mut g: Game, mut s: Shot) -> bool {
         let d: f32 = length(dx, dy)
         let gap: f32 = std.f32.max(0.0, d - e.radius() - ORB_RADIUS)
         if !g.can_hit(e) || gap > reach { continue }
-        if d > 1.0 {
+        if d > 1.0 && !singular {
             let step: f32 = std.f32.min(d, FAINT_PULL * e.give() * DT)
             g.enemies[i].x += dx / d * step
             g.enemies[i].y += dy / d * step
@@ -634,7 +637,16 @@ priv fn drift(mut g: Game, mut s: Shot) -> bool {
         if s.hang <= 0.0 { s.hang += CHAOS_BOLT; strike_from(mut g, s.x, s.y) }
     }
     s.left -= DT
-    s.left <= 0.0
+    if s.left > 0.0 { return false }
+    if singular && s.round == 0 {
+        s.round = 1
+        s.vx = 0.0
+        s.vy = 0.0
+        s.left = g.stat(ORB_DELAY)
+        return false
+    }
+    if singular { explode(mut g, s) }
+    true
 }
 
 /// One pulse on enemy `i` from an orb at (`x`, `y`). Armor counts as against one whole hit, of which the pulse is a share: taken off every small

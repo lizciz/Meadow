@@ -8,6 +8,9 @@ upgrade and cast 35% as often, which was a different way to play and no better. 
 - **Its own cards,** only once you have it: Orb Pull (+10%, was +40%), Pull Size (+10%) and Orb Delay (+20%, from 0.6 s).
 - **Other orbs keep their faint pull** of 25 px/s, which can't be upgraded.
 
+**Together with chaos orbs** (new): they pull everyone along, stop at the end, go on hurting for the orb delay and explode. Bots get to
+wave 26.4 with both, and to 26.0 with chaos orbs alone.
+
 Bots that get it from the first boss end at wave 23.6 on average, against 25.1 when they pick freely: about the same, as
 a few waves are chance.
 

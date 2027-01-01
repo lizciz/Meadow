@@ -53,7 +53,6 @@ pub struct Special {
     pub also: u64 = NONE
     /// Specials it can't go with; that holds the other way round too.
     pub not_with: u64 = NONE
-    pub nor: u64 = NONE
     /// Needs any one of burn, poison and lightning.
     pub needs_power: bool = false
     /// The first wave whose boss may offer it.
@@ -91,8 +90,8 @@ pub const SPECIALS: [Special; 31] = [
     Special { name: "TEARING FIELD", about: "YOUR FIELD HURTS EVERYONE IN IT ONCE A SECOND AND MAY SPREAD WHAT YOUR HITS DO", icon: TEAR_ICON, color: 0xb9a5f5, needs: SP_FIELD }
     Special { name: "STAND GROUND", about: "GET 1 ARMOR EVERY HALF SECOND YOU STAND STILL. UP TO 10 TIMES. WALKING LOSES IT", icon: STAND_ICON, color: 0xc9b28a }
     Special { name: "DEEP ROOTS", about: "STANDING YOUR GROUND ALSO GIVES 4% DAMAGE AND ATTACK SPEED AND SOME REGEN EACH TIME", icon: ROOTS_ICON, color: 0xc9b28a, needs: SP_STAND }
-    // It has no explosions, and the other two are about nothing else.
-    Special { name: "CHAOS ORBS", about: "ORBS GROW AND DRIFT SLOWLY THROUGH EVERYONE. NO EXPLOSION BUT ALL CLOSE BY GET HURT", icon: CHAOS_ICON, color: 0x5fe0e8, class: .Staff, not_with: SP_CLUSTER, nor: SP_SINGULARITY }
+    // It has no explosions along its way, and cluster is about nothing else.
+    Special { name: "CHAOS ORBS", about: "ORBS GROW AND DRIFT SLOWLY THROUGH EVERYONE. NO EXPLOSION BUT ALL CLOSE BY GET HURT", icon: CHAOS_ICON, color: 0x5fe0e8, class: .Staff, not_with: SP_CLUSTER }
 ]
 
 pub const GIFT_CARDS: u64 = 3
@@ -134,16 +133,18 @@ pub fn is_follow_up(i: u64) -> bool { SPECIALS[i].needs != NONE || SPECIALS[i].n
 
 /// Whether specials `a` and `b` can't go together.
 pub fn clash(a: u64, b: u64) -> bool {
-    SPECIALS[a].not_with == b || SPECIALS[a].nor == b || SPECIALS[b].not_with == a || SPECIALS[b].nor == a
+    SPECIALS[a].not_with == b || SPECIALS[b].not_with == a
 }
 
 /// What special `i` would do for you.
 pub fn Game.promise(g: Game, i: u64) -> str {
+    if (i == SP_CHAOS && g.has(SP_SINGULARITY)) || (i == SP_SINGULARITY && g.has(SP_CHAOS)) { return CHAOS_PULL.clone() }
     // Lightning joins in by itself.
     if (i == SP_CHAOS && g.has(SP_LIGHTNING)) || (i == SP_LIGHTNING && g.has(SP_CHAOS)) { return CHAOS_STORM.clone() }
     SPECIALS[i].about.clone()
 }
 
+priv const CHAOS_PULL: str = "CHAOS ORBS DRIFT THROUGH EVERYONE AND PULL THEM ALONG. AT THE END THEY STOP AND EXPLODE"
 priv const CHAOS_STORM: str = "CHAOS ORBS DRIFT THROUGH EVERYONE AND LIGHTNING STRIKES FROM EACH OF THEM"
 
 /// What stat `ix` does for you. Chaos orbs use some in their own way.
@@ -155,6 +156,7 @@ pub fn Game.meaning(g: Game, ix: u64) -> str {
             EDGE_POWER => return "DAMAGE AT THE EDGE OF A CHAOS ORBS REACH. THE MIDDLE ALWAYS GETS 100"
             ECHO_CHANCE => return "CHANCE THAT A PULSE OF A CHAOS ORB HITS TWICE. PAST 100 EVEN MORE OFTEN"
             ORB_SPEED => return "HOW FAST AND SO HOW FAR CHAOS ORBS DRIFT"
+            ORB_DELAY => return "HOW LONG A CHAOS ORB GOES ON AFTER IT STOPS AND BEFORE IT EXPLODES"
             _ => ()
         }
     }

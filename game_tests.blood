@@ -785,6 +785,7 @@ test "every text on the cards fits the screen and the font" {
     m.owned[SP_LIGHTNING] = true
     for i in 0..STAT_COUNT { assert text_width(m.meaning(i), 1) <= W - 8 && readable(m.meaning(i)) }
     for i in 0..SPECIAL_COUNT { assert text_width(m.promise(i), 1) <= W - 8 && readable(m.promise(i)) }
+    assert m.promise(SP_SINGULARITY) != SPECIALS[SP_SINGULARITY].about
     assert m.promise(SP_CHAOS) != SPECIALS[SP_CHAOS].about && m.meaning(BURST_SIZE) != STATS[BURST_SIZE].about
     for i in 0..SPECIAL_COUNT {
         assert text_width(SPECIALS[i].name, 1) <= 82 && text_width(special_tag(i), 1) <= 82
