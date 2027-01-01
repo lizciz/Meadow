@@ -72,7 +72,7 @@ pub const SPECIALS: [Special; 31] = [
     Special { name: "HEAVY DRAW", about: "EVERY 5TH SHOT AND THE FIRST AFTER A PAUSE HURTS 3 TIMES AS MUCH AND PIERCES ALL", icon: HEAVY_ICON, color: 0x7fce6b, class: .Bow }
     Special { name: "ORBITING ORBS", about: "TWO ORBS CIRCLE YOU. THEY EXPLODE ON TOUCH AND COME BACK SOON AFTER", icon: ORBIT_ICON, color: 0xb68cf0, class: .Staff }
     Special { name: "CLUSTER", about: "EVERY ORB THAT EXPLODES THROWS OUT THREE SMALL ORBS WITH 40% OF ITS POWER", icon: CLUSTER_ICON, color: 0xb68cf0, class: .Staff }
-    Special { name: "SINGULARITY", about: "ORBS HANG STILL FOR A MOMENT AND PULL EVERYONE IN BEFORE THEY EXPLODE", icon: HOLE_ICON, color: 0xb68cf0, class: .Staff }
+    Special { name: "SINGULARITY", about: "ONE SLOW ORB STOPS WHERE IT HITS AND PULLS OTHERS IN. THEN IT EXPLODES. YOU CAST LESS", icon: HOLE_ICON, color: 0xb68cf0, class: .Staff }
     Special { name: "THROWING KNIVES", about: "THROW YOUR STABS 3 TIMES AS FAR FOR 70% DAMAGE. STAB WIDTH MAKES THEM PIERCE MORE", icon: KNIFE_ICON, color: 0xe0687a, class: .Dagger }
     Special { name: "BLEED", about: "25% CHANCE THAT A HIT DRAINS 8% OF FULL HEALTH A SECOND FOR 5 S. IGNORES ARMOR", icon: BLEED_ICON, color: 0xe0687a, class: .Dagger }
     Special { name: "SHADOWSTEP", about: "15% MORE DODGE. EVERY DODGE MAKES YOUR NEXT 5 STABS CRITICAL HITS", icon: SHADOW_ICON, color: 0xe0687a, class: .Dagger }
@@ -104,6 +104,13 @@ pub const MOST_FOCUS: u32 = 5
 pub const HEAVY_POWER: f32 = 3.0
 pub const ORBIT_RADIUS: f32 = 34.0
 pub const HANG_TIME: f32 = 0.6
+/// Singularity: the share of your attack speed and of an orb's speed that is left, how much harder a stopped orb pulls
+/// than others do in flight and how much farther, and how much bigger every orb beyond the first makes the only one.
+pub const SINGULAR_HASTE: f32 = 0.35
+pub const SINGULAR_PACE: f32 = 0.5
+pub const SINGULAR_PULL: f32 = 1.8
+pub const SINGULAR_REACH: f32 = 1.4
+pub const SINGULAR_GROWTH: f32 = 0.25
 pub const SURE_STABS: u32 = 5
 pub const BLEED_TIME: f32 = 5.0
 pub const BLEED_SHARE: f32 = 0.08
@@ -145,7 +152,7 @@ pub fn Game.promise(g: Game, i: u64) -> str {
 
 priv const CHAOS_STORM: str = "CHAOS ORBS DRIFT THROUGH EVERYONE AND LIGHTNING STRIKES FROM EACH OF THEM"
 
-/// What stat `ix` does for you. Chaos orbs use some in their own way.
+/// What stat `ix` does for you. Chaos orbs and a singularity use some in their own way.
 pub fn Game.meaning(g: Game, ix: u64) -> str {
     if g.has(SP_CHAOS) && g.weapon is .Staff {
         match ix {
@@ -154,6 +161,15 @@ pub fn Game.meaning(g: Game, ix: u64) -> str {
             EDGE_POWER => return "DAMAGE AT THE EDGE OF A CHAOS ORBS REACH. THE MIDDLE ALWAYS GETS 100"
             ECHO_CHANCE => return "CHANCE THAT A PULSE OF A CHAOS ORB HITS TWICE. PAST 100 EVEN MORE OFTEN"
             ORB_SPEED => return "HOW FAST AND SO HOW FAR CHAOS ORBS DRIFT"
+            _ => ()
+        }
+    }
+    if g.has(SP_SINGULARITY) && g.weapon is .Staff {
+        match ix {
+            ATTACK_SPEED => return "ATTACKS PER SECOND. YOUR SINGULARITY LEAVES 35% OF THEM"
+            ORB_COUNT => return "EACH ONE MORE MAKES YOUR ONLY ORB 25% BIGGER. IT HURTS AND PULLS MORE TOO"
+            BURST_SIZE => return "HOW FAR YOUR ORB EXPLODES AND PULLS"
+            ORB_PULL => return "HOW HARD YOUR ORB PULLS ENEMIES IN WHEN IT HAS STOPPED"
             _ => ()
         }
     }

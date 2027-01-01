@@ -1,3 +1,21 @@
+# Singularity, made weaker (version 0.5.1)
+
+Made 2027-01-01. It pulled far too hard. Now you cast one slow orb, 35% as often. It pulls nobody in flight, stops where it
+hits or at the end of its way, pulls at a third of the old strength for 0.6 s and explodes. Every orb upgrade makes it
+bigger and stronger instead of adding orbs. There are no limits on that, on purpose.
+
+**To tune after playing:** the 35% (`SINGULAR_HASTE` in `specials.blood`) was a first guess, and the bots say it is too low.
+80 mage runs per row, each given Singularity by the first boss:
+
+| Attack speed left | Middle run ends at wave | Mean | Runs reaching 31 | Runs over by wave 10 |
+|---|---|---|---|---|
+| **35%, as built** | 15 | 14.5 | 6 | 28 |
+| 50% | 15 | 17.4 | 12 | 24 |
+| 70% | 22 | 20.3 | 18 | 18 |
+| 100% | 28 | 23.6 | 34 | 14 |
+| A mage who picks freely | 25 | 21.9 | 29 | 18 |
+| The old Singularity | 30 | 24.4 | 39 | 14 |
+
 # Plan: tougher bosses, waves with a theme, four new enemies
 
 Made 2027-01-01 from the third playtest. **All eight phases are built** (version 0.5.0), but only bots have played them. The phases below are

@@ -36,7 +36,8 @@ pub fn Game.pace(g: Game) -> f32 { if g.slow > 0.0 { g.stat(SLOW_PACE) } else { 
 /// Attacks per second right now.
 pub fn Game.attack_speed(g: Game) -> f32 {
     let rooted: f32 = if g.has(SP_ROOTS) { 1.0 + 0.04 * g.root_stacks() } else { 1.0 }
-    g.stat(ATTACK_SPEED) * rooted * (if g.slow > 0.0 { 1.0 + g.stat(SLOW_HASTE) } else { 1.0 })
+    let heavy: f32 = if g.has(SP_SINGULARITY) { SINGULAR_HASTE } else { 1.0 }
+    g.stat(ATTACK_SPEED) * rooted * heavy * (if g.slow > 0.0 { 1.0 + g.stat(SLOW_HASTE) } else { 1.0 })
 }
 
 pub fn run_ability(mut g: Game, keys: u32, pressed: u32) {

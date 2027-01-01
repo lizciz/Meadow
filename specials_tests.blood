@@ -154,14 +154,84 @@ test "a cluster throws out small orbs, for at most two rounds" {
     }
 }
 
-test "a singularity hangs still, pulls hard, then explodes" {
+/// One orb of a singularity at (40, 0), flying to the right, with the brute at 60.
+priv fn singular(size: f32) -> Game {
     let g = having(2, SP_SINGULARITY, 60.0)
+    g.stats[ORB_PULL] = 25.0
+    g.shots.push(Shot { kind: .Orb, x: 40.0, y: 0.0, vx: 55.0, left: 100.0, size, power: size })
+    g
+}
+
+test "a singularity stops at the first enemy, pulls, then explodes" {
+    let g = singular(1.0)
     put_enemy(mut g, .Slime, 60.0, 45.0)
-    g.shots.push(Shot { kind: .Orb, x: 40.0, y: 0.0, vx: 110.0, left: 100.0 })
+    // Nobody is dragged along in flight.
+    while g.shots[0].hang == 0.0 { assert g.enemies[1].y == 45.0; run_shots(mut g) }
+    let x: f32 = g.shots[0].x
     for _ in 0..20 { run_shots(mut g) }
-    assert g.enemies[0].hp == 60.0 && g.shots[0].hang > 0.0
+    assert g.enemies[0].hp == 60.0 && g.shots[0].hang > 0.0 && g.shots[0].x == x
     for _ in 0..30 { run_shots(mut g) }
-    assert g.shots.len() == 0 && g.enemies[0].hp == 50.0 && g.enemies[1].y < 30.0
+    // 45 a second for 0.6 seconds.
+    assert g.shots.len() == 0 && g.enemies[0].hp < 60.0 && g.enemies[1].y < 25.0 && g.enemies[1].y > 14.0
+}
+
+test "a singularity that hits nobody stops and explodes at the end of its way" {
+    let g = having(2, SP_SINGULARITY, 60.0)
+    g.shots.push(Shot { kind: .Orb, x: 0.0, y: 200.0, vx: 55.0, left: 20.0 })
+    let n: u32 = 0
+    while g.shots.len() > 0 && g.shots[0].hang == 0.0 { run_shots(mut g); n += 1 }
+    assert g.shots.len() == 1 && std.f32.abs(g.shots[0].x - 20.0) < 2.0
+    while g.shots.len() > 0 && g.shots[0].kind is .Orb { run_shots(mut g); n += 1 }
+    assert g.booms.len() == 1 && n < 70
+}
+
+test "a singularity casts one slow orb and rarely, and more orbs make it bigger" {
+    let g = having(2, SP_SINGULARITY, 60.0)
+    assert close_to(g.attack_speed(), g.stat(ATTACK_SPEED) * 0.35)
+    g.stats[ORB_COUNT] = 3.0
+    g.cooldown = 0.0
+    attack(mut g)
+    assert g.shots.len() == 1
+    let s: Shot = g.shots[0]
+    assert close_to(length(s.vx, s.vy), g.stat(ORB_SPEED) * 0.5) && close_to(s.size, 1.5) && close_to(s.power, 1.5)
+    // Fractions count too.
+    g.shots = []
+    g.stats[ORB_COUNT] = 1.4
+    g.cooldown = 0.0
+    attack(mut g)
+    assert g.shots.len() == 1 && close_to(g.shots[0].size, 1.1)
+}
+
+test "a bigger singularity pulls harder and farther, hurts more and echoes as big" {
+    let moved: [f32; 2] = [0.0; 2]
+    let hurt: [f32; 2] = [0.0; 2]
+    for k in 0u64..2 {
+        let g = singular(1.0 + k.to_f32())
+        g.stats[ECHO_CHANCE] = 1.0
+        put_enemy(mut g, .Slime, 50.0, 60.0)
+        put_enemy(mut g, .Slime, 50.0, -100.0)
+        while !(g.shots[0].kind is .Echo) { run_shots(mut g) }
+        moved[k] = 60.0 - g.enemies[1].y
+        hurt[k] = 60.0 - g.enemies[0].hp
+        assert g.shots.len() == 1 && g.shots[0].size == 1.0 + k.to_f32() && g.shots[0].power == g.shots[0].size
+        // Only the big one reaches that far.
+        assert (g.enemies[2].y > -99.0) == (k == 1)
+    }
+    assert moved[1] > moved[0] && hurt[1] > hurt[0] * 1.5
+}
+
+test "small orbs of a singularity take after it but neither stop nor pull" {
+    let g = singular(1.5)
+    grant(mut g, SP_CLUSTER)
+    while g.shots.len() == 1 { run_shots(mut g) }
+    put_enemy(mut g, .Slime, 300.0, 300.0)
+    g.shots = g.shots.filter { s => s.round == 1 }
+    assert g.shots.len() == 3
+    for s in g.shots { assert close_to(s.power, 0.6) && close_to(s.size, 0.975) && length(s.vx, s.vy) > 120.0 }
+    while g.shots.len() > 0 {
+        for s in g.shots { assert s.hang == 0.0 }
+        run_shots(mut g)
+    }
 }
 
 test "knives fly three times as far, hit for 70% and keep up the combo" {

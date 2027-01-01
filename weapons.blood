@@ -427,7 +427,20 @@ priv fn cast(mut g: Game, range: f32) {
         return
     }
     let orb = Shot { kind: .Orb, x: g.x + g.aim_x * 8.0, y: g.y + g.aim_y * 8.0, left: range * 1.15 }
+    if g.has(SP_SINGULARITY) {
+        // More orbs make it bigger instead. Fractions count.
+        let big: f32 = 1.0 + SINGULAR_GROWTH * (g.stat(ORB_COUNT) - 1.0)
+        orb.power = big
+        orb.size = big
+        fan(mut g, orb, 1, g.stat(ORB_SPEED) * SINGULAR_PACE, 0.32)
+        return
+    }
     fan(mut g, orb, whole(g.stat(ORB_COUNT)), g.stat(ORB_SPEED), 0.32)
+}
+
+/// How far an orb pulls: a stopped singularity farther than one in flight.
+pub fn Game.pull_reach(g: Game, s: Shot) -> f32 {
+    (20.0 + g.stat(BURST_SIZE)) * (if s.hang > 0.0 { SINGULAR_REACH * s.size } else { 1.0 })
 }
 
 /// Moves everything in the air.
@@ -540,15 +553,17 @@ priv fn split(mut g: Game, from: Shot) {
 }
 
 /// Moves an orb one tick. It drags enemies along and explodes on the first one it touches, or at the
-/// end of its way. Returns whether it is spent.
+/// end of its way. A singularity drags nobody along: it stops there and pulls for a moment first. Returns whether it is
+/// spent.
 priv fn fly_orb(mut g: Game, mut s: Shot) -> bool {
     let speed: f32 = length(s.vx, s.vy)
     let steps: u32 = std.num.max(1, std.f32.ceil(speed * DT / 6.0).to_u32())
     let part: f32 = DT / steps.to_f32()
     let hanging: bool = s.hang > 0.0
-    let reach: f32 = (20.0 + g.stat(BURST_SIZE)) * (if hanging { 1.7 } else { 1.0 })
-    // Singularity: while it hangs still it pulls far harder.
-    let pull: f32 = if hanging { g.stat(ORB_PULL) * 3.0 + 60.0 } else { g.stat(ORB_PULL) }
+    let singular: bool = g.has(SP_SINGULARITY)
+    let reach: f32 = g.pull_reach(s)
+    let pull: f32 = g.stat(ORB_PULL) * (if hanging { SINGULAR_PULL * s.size } else if singular { 0.0 } else { 1.0 })
+    let radius: f32 = ORB_RADIUS * (if singular && s.round == 0 { s.size } else { 1.0 })
     for i in 0..g.enemies.len() {
         let e: Enemy = g.enemies[i]
         let dx: f32 = s.x - e.x
@@ -570,12 +585,12 @@ priv fn fly_orb(mut g: Game, mut s: Shot) -> bool {
         s.x += s.vx * part
         s.y += s.vy * part
         for e in g.enemies {
-            if s.arm <= 0.0 && g.can_hit(e) && length(e.x - s.x, e.y - s.y) < e.radius() + ORB_RADIUS { touched = true }
+            if s.arm <= 0.0 && g.can_hit(e) && length(e.x - s.x, e.y - s.y) < e.radius() + radius { touched = true }
         }
     }
     s.left -= speed * DT
     if !touched && s.left > 0.0 { return false }
-    if g.has(SP_SINGULARITY) && !hanging && s.round == 0 {
+    if singular && !hanging && s.round == 0 {
         s.hang = HANG_TIME
         s.vx = 0.0
         s.vy = 0.0
@@ -590,7 +605,7 @@ priv fn fly_orb(mut g: Game, mut s: Shot) -> bool {
     let wait: f32 = ECHO_GAP
     while chance > 0.0 {
         if roll(mut g) < chance && g.shots.len() < MAX_SHOTS {
-            g.shots.push(Shot { kind: .Echo, x: s.x, y: s.y, left: wait })
+            g.shots.push(Shot { kind: .Echo, x: s.x, y: s.y, left: wait, power: s.power, size: s.size })
             wait += ECHO_GAP
         }
         chance -= 1.0

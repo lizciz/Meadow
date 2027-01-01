@@ -786,6 +786,11 @@ test "every text on the cards fits the screen and the font" {
     for i in 0..STAT_COUNT { assert text_width(m.meaning(i), 1) <= W - 8 && readable(m.meaning(i)) }
     for i in 0..SPECIAL_COUNT { assert text_width(m.promise(i), 1) <= W - 8 && readable(m.promise(i)) }
     assert m.promise(SP_CHAOS) != SPECIALS[SP_CHAOS].about && m.meaning(BURST_SIZE) != STATS[BURST_SIZE].about
+    // And once you have a singularity.
+    let n = as_class(2, 90.0)
+    n.owned[SP_SINGULARITY] = true
+    for i in 0..STAT_COUNT { assert text_width(n.meaning(i), 1) <= W - 8 && readable(n.meaning(i)) }
+    assert n.meaning(ORB_COUNT) != STATS[ORB_COUNT].about && n.meaning(EDGE_POWER) == STATS[EDGE_POWER].about
     for i in 0..SPECIAL_COUNT {
         assert text_width(SPECIALS[i].name, 1) <= 82 && text_width(special_tag(i), 1) <= 82
         assert text_width(SPECIALS[i].about, 1) <= W - 8 && readable(SPECIALS[i].about) && readable(SPECIALS[i].name)
