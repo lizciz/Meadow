@@ -50,6 +50,22 @@ test "a boss's choice has one re-roll of its own, which shows three others" (see
     assert g.gift_rolls == 1
 }
 
+test "in test mode you can re-roll until you find what you want, and it survives a new game" (seed: u64) {
+    let g = menu_after(5, seed.to_u32() + 1)
+    g.weapon = .Staff
+    g.testing = true
+    let rolls: u32 = 0
+    while !g.gifts.contains(SP_SINGULARITY) { reroll(mut g); rolls += 1; assert rolls < 500 }
+    take_gift(mut g, SP_SINGULARITY)
+    for _ in 0..30 { let before: u32 = g.rng; reroll(mut g); assert g.rng != before && g.can_reroll() }
+    assert g.rerolls == START_REROLLS
+    g.phase = .Over
+    g.phase_t = 10.0
+    g.tick(0)
+    g.tick(KEY_OK)
+    assert g.phase is .Class && g.testing
+}
+
 test "stats of a special are only offered once you own it" (seed: u64) {
     let g = menu_after(1, seed.to_u32() + 1)
     g.weapon = .Bow

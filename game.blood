@@ -230,6 +230,8 @@ pub struct Game {
     pub score: u32 = 0
     pub best: u32 = 0
     pub rerolls: u32 = 5
+    /// Test mode: re-rolls are free, also those of a boss's reward.
+    pub testing: bool = false
     pub offers: Vec<Offer> = []
     /// Highlighted card, and how many upgrades may still be taken.
     pub cursor: u64 = 0
@@ -371,7 +373,9 @@ pub fn Game.tick(mut g: Game, keys: u32) {
                 // Carry the random state over so each run differs, but keep the same meadow.
                 let class: Source = g.weapon
                 let ability: u64 = g.last_ability
+                let testing: bool = g.testing
                 g = fresh(g.seed, g.rng, g.best)
+                g.testing = testing
                 g.held = keys
                 // The class and ability you just used are already highlighted.
                 g.last_ability = ability

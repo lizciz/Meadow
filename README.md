@@ -23,6 +23,9 @@ You need [Blood](https://github.com/anomalyco/blood) 0.0.26 and Clang 16 or late
 blood check && blood lint && blood test
 ```
 
+**Test mode:** add `?test` to the address of the page, as in `dist/meadow.html?test`, and every re-roll is free, also those
+of a boss's reward. The first screen then says TEST after the version.
+
 Every push to `main` is tested, built and put online by `.github/workflows/release.yml`. The version is `VERSION` in
 `game.blood`, and you see it on the first screen. A new version also becomes a release, and older ones stay available.
 

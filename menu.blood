@@ -118,18 +118,19 @@ pub fn take_offer(mut g: Game, i: u64) {
     g.phase_t = 0.0
 }
 
+/// Whether you can still re-roll the cards on the table.
+pub fn Game.can_reroll(g: Game) -> bool { g.testing || (if g.phase is .Gift { g.gift_rolls > 0 } else { g.rerolls > 0 }) }
+
 pub fn reroll(mut g: Game) {
+    if !g.can_reroll() { g.say(DENIED); return }
+    g.say(ROLL)
     if g.phase is .Gift {
         // A boss's reward has a re-roll of its own, which can't be saved.
-        if g.gift_rolls == 0 { g.say(DENIED); return }
-        g.gift_rolls -= 1
-        g.say(ROLL)
+        if !g.testing { g.gift_rolls -= 1 }
         deal_gifts(mut g)
         return
     }
-    if g.rerolls == 0 { g.say(DENIED); return }
-    g.rerolls -= 1
-    g.say(ROLL)
+    if !g.testing { g.rerolls -= 1 }
     deal(mut g)
 }
 

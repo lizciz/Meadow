@@ -4,6 +4,12 @@ namespace meadow
 @export("meadow_open")
 pub fn meadow_open(seed: u32) -> u64 { std.hot.box_new<Game>(Game.new(seed)) }
 
+/// Turns on test mode, with free re-rolls.
+@export("meadow_test")
+pub fn meadow_test(handle: u64) {
+    let _ = std.hot.try_with_box_mut<Game, ()>(handle) { g => g.testing = true }
+}
+
 /// Advances one 1/60 s tick. `keys` holds the `KEY_*` bits that are down.
 @export("meadow_tick")
 pub fn meadow_tick(handle: u64, keys: u32) {
