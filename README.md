@@ -40,6 +40,7 @@ Every push to `main` is tested, built and put online by `.github/workflows/relea
 | Space | Your ability |
 | Left/right and Space or Enter, or the mouse | Choose in menus |
 | R | Re-roll the cards |
+| T | Turn the highlighted upgrade around, so it lowers what it would raise, or the other way round |
 | X | Skip a sacrifice, or go back to the classes |
 | Enter | Start again after a game over |
 | M | Sound off and on |
@@ -49,6 +50,7 @@ Every push to `main` is tested, built and put online by `.github/workflows/relea
 - **Start:** choose a class (knight, archer, mage or rogue), each with its own weapon and upgrades, and then an
   ability: dash, shockwave or slow time.
 - **Upgrades:** clear a wave to choose one of four. Every third wave you may first worsen a stat to choose two.
+  Any upgrade can be turned around, as some builds want less of a thing, such as slower orbs.
 - **Enemies:** waves get harder through more enemies, new kinds and a little more strength each wave. They come in
   surges, mostly from one side, and a horn warns you. **Red on the ground means move.**
 - **Themes:** most waves are about something, such as a stampede of boars or a swarm of mites, and each kind comes in

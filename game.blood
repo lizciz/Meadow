@@ -27,6 +27,8 @@ pub const KEY_SKIP: u32 = 64
 pub const KEY_CLICK: u32 = 128
 /// Space: use your ability. In menus it picks a card, like Enter.
 pub const KEY_ABILITY: u32 = 256
+/// Turns the highlighted card around.
+pub const KEY_TURN: u32 = 512
 
 /// A hit clinks when less than this share of it gets through armor.
 pub const CLINK_BELOW: f32 = 0.55

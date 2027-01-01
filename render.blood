@@ -1217,7 +1217,7 @@ priv fn draw_card(mut px: [u32], o: Offer, b: Box, chosen: bool) {
     text(mut px, name, mid - text_width(name, 1) / 2, b.y + 17, 1, 0xffffff)
     // The arrow says which way the number goes; the color says whether that helps.
     let change: str = o.change()
-    let color: u32 = if o.good { GOOD } else { BAD }
+    let color: u32 = if o.turned && STATS[o.stat].taste { 0xffd45e } else if o.good && !o.turned { GOOD } else { BAD }
     let wide: i32 = 13 + text_width(change, 2)
     arrow(mut px, mid - wide / 2, b.y + 30, o.rises(), color)
     text(mut px, change, mid - wide / 2 + 13, b.y + 30, 2, color)
@@ -1351,6 +1351,7 @@ priv fn draw_offers(mut px: [u32], g: Game) {
     if g.cursor < n { text_mid(mut px, g.meaning(g.offers[g.cursor].stat), 118, 1, 0xf4e3a1) }
     let re: Box = reroll_box(g.phase)
     button(mut px, re, if g.testing { "R: REROLL" } else { "R: REROLL ${g.rerolls} LEFT" }, g.can_reroll(), re.holds(g.mouse_x, g.mouse_y))
+    if !bad { button(mut px, TURN_BOX, "T: TURN AROUND", g.turned_card().is_some(), TURN_BOX.holds(g.mouse_x, g.mouse_y)) }
     if bad { button(mut px, SKIP_BOX, "X: NO THANKS", true, SKIP_BOX.holds(g.mouse_x, g.mouse_y)) }
 }
 

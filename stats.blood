@@ -136,6 +136,8 @@ pub struct Stat {
     pub needs: u64 = NONE
     /// True when a smaller number is what the player wants.
     pub lower_is_better: bool = false
+    /// True when some builds want more and others less, so a card that is turned around isn't shown as bad.
+    pub taste: bool = false
     /// Limits exist where going further would break the game, do nothing, or run away from everything else.
     /// Two stats that multiply each other, like combo power and max combo, both need one.
     pub lo: f32
@@ -150,7 +152,7 @@ pub const STATS: [Stat; 88] = [
     Stat { name: "TURN SPEED", about: "HOW FAST YOU TURN TO FACE ENEMIES", base: 360.0, step: 0.2, unit: .Degrees, lo: 40.0, hi: 10000.0 },
     Stat { name: "MOVE SPEED", about: "HOW FAST YOU WALK", base: 78.0, step: 0.08, lo: 20.0, hi: 400.0 },
     Stat { name: "MAX HEALTH", about: "HOW MUCH YOU CAN TAKE. ALSO HEALS THE DIFFERENCE", base: 100.0, step: 0.15, how: .Grow, lo: 10.0, hi: 5000.0 },
-    Stat { name: "KNOCKBACK", about: "HOW FAR HITS PUSH ENEMIES AWAY", base: 190.0, step: 0.2, lo: 10.0, hi: 1500.0 },
+    Stat { name: "KNOCKBACK", about: "HOW FAR HITS PUSH ENEMIES AWAY", base: 190.0, step: 0.2, taste: true, lo: 10.0, hi: 1500.0 },
     Stat { name: "CRIT CHANCE", about: "CHANCE OF A CRITICAL HIT. PAST 100 THEY STACK", base: 0.05, step: 0.06, how: .Plus, unit: .Percent, lo: 0.0, hi: 10.0 },
     Stat { name: "CRIT DAMAGE", about: "DAMAGE OF A CRITICAL HIT", base: 1.5, step: 0.25, how: .Plus, unit: .Percent, lo: 1.0, hi: 100.0 },
     Stat { name: "BODY SIZE", about: "A SMALLER YOU IS HARDER TO TOUCH", base: 1.0, step: 0.1, unit: .Percent, lower_is_better: true, lo: 0.4, hi: 4.0 },
@@ -209,7 +211,7 @@ pub const STATS: [Stat; 88] = [
     Stat { name: "ARROW SPEED", about: "HOW FAST ARROWS FLY", base: 260.0, step: 0.2, source: .Bow, lo: 80.0, hi: 1200.0 },
     Stat { name: "HOMING", about: "HOW SHARPLY ARROWS CURVE TOWARDS ENEMIES", base: 60.0, step: 0.4, unit: .Degrees, source: .Bow, lo: 5.0, hi: 3000.0 },
     Stat { name: "ORBS", about: "ORBS PER CAST. ROUNDS TO THE NEAREST WHOLE NUMBER", base: 1.0, step: 0.35, how: .Plus, unit: .Count, source: .Staff, lo: 1.0, hi: 20.0 },
-    Stat { name: "ORB SPEED", about: "HOW FAST ORBS FLY", base: 110.0, step: 0.2, source: .Staff, lo: 40.0, hi: 800.0 },
+    Stat { name: "ORB SPEED", about: "HOW FAST ORBS FLY", base: 110.0, step: 0.2, source: .Staff, taste: true, lo: 40.0, hi: 800.0 },
     Stat { name: "BURST SIZE", about: "HOW FAR AN ORB EXPLODES", base: 30.0, step: 0.15, source: .Staff, lo: 10.0, hi: 250.0 },
     Stat { name: "EDGE POWER", about: "DAMAGE AT THE EDGE OF AN EXPLOSION. THE MIDDLE ALWAYS GETS 100", base: 0.4, step: 0.12, how: .Plus, unit: .Percent, source: .Staff, lo: 0.0, hi: 10.0 },
     Stat { name: "ORB PULL", about: "HOW HARD YOUR ORBS PULL ENEMIES IN. LESS AND LESS FARTHER AWAY", base: 60.0, step: 0.1, source: .Staff, needs: SP_SINGULARITY, lo: 2.0, hi: 600.0 },
@@ -230,7 +232,7 @@ pub const STATS: [Stat; 88] = [
     Stat { name: "PUSH WAIT", about: "TIME BETWEEN TWO PUSHES OF YOUR FIELD", base: 3.0, step: 0.14, unit: .Seconds, needs: SP_PUSH, lower_is_better: true, lo: 0.8, hi: 20.0 },
     Stat { name: "PUSH STUN", about: "CHANCE THAT A PUSH STUNS", base: 0.25, step: 0.1, how: .Plus, unit: .Percent, needs: SP_PUSH, lo: 0.0, hi: 1.0 },
     Stat { name: "PULL SIZE", about: "HOW FAR AWAY YOUR ORBS PULL", base: 70.0, step: 0.1, source: .Staff, needs: SP_SINGULARITY, lo: 10.0, hi: 600.0 },
-    Stat { name: "ORB DELAY", about: "HOW LONG AN ORB STOPS AND PULLS BEFORE IT EXPLODES", base: 0.6, step: 0.2, unit: .Seconds, source: .Staff, needs: SP_SINGULARITY, lo: 0.1, hi: 60.0 },
+    Stat { name: "ORB DELAY", about: "HOW LONG AN ORB STOPS AND PULLS BEFORE IT EXPLODES", base: 0.6, step: 0.2, unit: .Seconds, source: .Staff, needs: SP_SINGULARITY, taste: true, lo: 0.1, hi: 60.0 },
 ]
 
 @derive(Copy, Eq, Show)
@@ -257,6 +259,8 @@ pub struct Offer {
     pub tier: Tier = .Common
     /// False on the sacrifice screen.
     pub good: bool = true
+    /// Whether you turned it around, so it does the opposite.
+    pub turned: bool = false
     pub from: f32
     pub to: f32
 }
@@ -284,6 +288,17 @@ pub fn offer(ix: u64, start: f32, value: f32, tier: Tier, good: bool) -> Option<
     let to: f32 = std.f32.clamp(want, STATS[ix].lo, STATS[ix].hi)
     if to == value || (!good && to != want) { return .None }
     .Some(Offer { stat: ix, tier, good, from: value, to })
+}
+
+/// The same card turned around, or nothing if the stat can't go that way. `start` is what the stat began at.
+pub fn Offer.turn(o: Offer, start: f32) -> Option<Offer> {
+    let want: f32 = moved(o.stat, start, o.from, o.tier.steps(), o.turned)
+    let to: f32 = std.f32.clamp(want, STATS[o.stat].lo, STATS[o.stat].hi)
+    if to == o.from { return .None }
+    let other: Offer = o
+    other.to = to
+    other.turned = !o.turned
+    .Some(other)
 }
 
 /// A number with up to two decimals: fewer the bigger it gets.

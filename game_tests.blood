@@ -153,6 +153,50 @@ test "cards are four different stats, and good means better" (seed: u64) {
     }
 }
 
+test "T turns a card around and back, and taking it does the opposite" (seed: u64) {
+    let g = menu_after(1, seed.to_u32() + 1)
+    run(mut g, 0, 30)
+    for i in 0u64..4 {
+        g.cursor = i
+        let o: Offer = g.offers[i]
+        let can: bool = g.turned_card().is_some()
+        g.tick(KEY_TURN)
+        g.tick(0)
+        let t: Offer = g.offers[i]
+        assert t.stat == o.stat && t.tier == o.tier && t.from == o.from && t.turned == can
+        if !can { continue }
+        assert t.rises() != o.rises()
+        g.tick(KEY_TURN)
+        g.tick(0)
+        assert g.offers[i].to == o.to && !g.offers[i].turned
+        g.tick(KEY_TURN)
+        g.tick(0)
+    }
+    g.cursor = 0
+    let o: Offer = g.offers[0]
+    take_offer(mut g, 0)
+    assert g.stat(o.stat) == o.to && g.hp <= g.stat(MAX_HEALTH)
+}
+
+test "orb speed can be lowered from the first card on, but a sacrifice can't be turned" {
+    let g = menu_after(1, 5)
+    g.weapon = .Staff
+    g.stats[ORB_SPEED] = 110.0
+    let .Some(o) = offer(ORB_SPEED, 110.0, 110.0, .Common, true) else { assert false; return }
+    g.offers = [o]
+    g.cursor = 0
+    turn_card(mut g)
+    assert g.offers[0].to < 92.0 && g.offers[0].to > 91.0
+    // At its lowest, a stat can't be turned any lower.
+    g.offers = [Offer { stat: ORB_SPEED, from: 40.0, to: 48.0 }]
+    assert g.turned_card().is_none()
+    let s = menu_after(3, 5)
+    assert s.phase is .Sacrifice
+    let before: f32 = s.offers[0].to
+    turn_card(mut s)
+    assert s.offers[0].to == before && !s.offers[0].turned
+}
+
 test "tiers average about 0.8 epics and 1.5 rares per screen" {
     let g = menu_after(1, 99)
     let epics: f32 = 0.0

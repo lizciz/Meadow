@@ -23,8 +23,11 @@ pub fn card_under(n: u64, x: i32, y: i32) -> Option<u64> {
     .None
 }
 
-/// The re-roll button; it makes room for the skip button on the sacrifice screen.
-pub fn reroll_box(phase: Phase) -> Box { Box { x: if phase is .Sacrifice { 94 } else { 145 }, y: 130, w: 94, h: 15 } }
+/// The re-roll button; it makes room for a second button where there is one.
+pub fn reroll_box(phase: Phase) -> Box { Box { x: if phase is .Gift { 145 } else { 94 }, y: 130, w: 94, h: 15 } }
+
+/// The button that turns a card around. It takes the place of the skip button, as a sacrifice can't be turned.
+pub const TURN_BOX: Box = Box { x: 196, y: 130, w: 94, h: 15 }
 
 pub const SKIP_BOX: Box = Box { x: 196, y: 130, w: 94, h: 15 }
 
@@ -137,6 +140,19 @@ pub fn reroll(mut g: Game) {
     deal(mut g)
 }
 
+/// The highlighted card turned around, if it can be: more becomes less and the other way round.
+pub fn Game.turned_card(g: Game) -> Option<Offer> {
+    if !(g.phase is .Upgrade | .Prize) || g.cursor >= g.offers.len() { return .None }
+    let o: Offer = g.offers[g.cursor]
+    o.turn(start_value(g.weapon, o.stat))
+}
+
+pub fn turn_card(mut g: Game) {
+    let .Some(o) = g.turned_card() else { g.say(DENIED); return }
+    g.offers[g.cursor] = o
+    g.say(MOVE)
+}
+
 /// Gives up nothing, and goes on to the upgrades.
 pub fn menu_skip(mut g: Game) {
     g.say(MOVE)
@@ -173,6 +189,7 @@ pub fn menu_input(mut g: Game, pressed: u32) {
         menu_skip(mut g)
         return
     }
+    if g.phase is .Upgrade | .Prize && (pressed & KEY_TURN != 0 || (click && TURN_BOX.holds(x, y))) { turn_card(mut g); return }
     if ok { take_offer(mut g, g.cursor); return }
     if click && card_under(n, x, y) is .Some(i) { take_offer(mut g, i) }
 }
