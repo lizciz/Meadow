@@ -1,6 +1,32 @@
 # Plan: tougher bosses, waves with a theme, four new enemies
 
-Made 2027-01-01 from the third playtest. Built one phase at a time; the commits show how far it is. Older plans follow after this one.
+Made 2027-01-01 from the third playtest. **All eight phases are built** (version 0.5.0), but only bots have played them. The phases below are
+the plan as it was made; where the game differs, the next section is right. Older plans follow after this one.
+
+## What changed while building
+
+- **Siege** is led by brutes, with spitters behind them. Only 8 spitters may live at once, so a wave made of them would drag
+  on. Kinds with such a limit also get at most three times that many per wave.
+- **The king's first wave is always slimes.** With bats or mites beside him he ended 28 runs instead of 15.
+- **Swarm** has armored mites and broodmothers beside the mites, and bats as small fry.
+- **Squads** are measured in time, 2.5 to 4.5 seconds, as everyone comes faster in late waves.
+- **Drifters** slowly lose their sideways speed. Without that they circled someone standing still forever.
+- **Broodmother:** 320 health instead of 200, as an orc has more than 200 by then.
+- **Rogue and knight hatch about equally many mites per broodmother at their starting numbers,** because a combo makes stabs about as
+  strong as swings. The rogue gets them in a much shorter time. If that isn't enough of a difference, let big hits hatch fewer.
+
+## What the bots say now
+
+| 160 runs | Middle run ends at wave | Runs reaching 31 | Runs over by wave 10 |
+|---|---|---|---|
+| Before | 25 | 70 | 20 |
+| Now | 29 | 69 | 28 |
+
+- **Bosses** on waves 10, 15, 20, 25 and 30 live 66, 71, 66, 62 and 80 s. The share of damage they take on the side from
+  wave 20 on fell from about 30% to about 20%. More health did part of that, themes the rest.
+- **All targets are met:** orcs still end the most runs (19), then the king (17). None of the new enemies ended one. Bots dodge
+  better than people do, so judge drifters and brambles by playing.
+- **No theme stands out:** 2 to 7 runs end in each, apart from slime tide, which has the king's first wave.
 
 ## What was measured first
 
@@ -173,8 +199,9 @@ Not part of this plan; to be discussed. Ranged builds feel stronger than melee, 
 - More armor or another resistance for knight and rogue.
 - Slower walking for archer and mage.
 
-What the bots say today: knights end at wave 18 on average, mages at 23, archers at 24, rogues at 25. So for bots it is the
-knight who falls behind, not melee as such. Rogues with Throwing Knives count as ranged, though, so look at those apart.
+What the bots say after this plan: archers end at wave 19 on average, knights at 20, rogues at 25, mages at 26. Before it, it was
+knights 18, mages 23, archers 24 and rogues 25. So bots don't show that ranged is stronger as such, but they also don't use
+distance as well as a person does. Rogues with Throwing Knives count as ranged, though, so look at those apart.
 
 ---
 

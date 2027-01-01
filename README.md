@@ -45,6 +45,8 @@ Every push to `main` is tested, built and put online by `.github/workflows/relea
 - **Upgrades:** clear a wave to choose one of four. Every third wave you may first worsen a stat to choose two.
 - **Enemies:** waves get harder through more enemies, new kinds and a little more strength each wave. They come in
   surges, mostly from one side, and a horn warns you. **Red on the ground means move.**
+- **Themes:** most waves are about something, such as a stampede of boars or a swarm of mites, and each kind comes in
+  squads. Now and then a wave has a bit of everyone.
 - **Champions:** every 5 to 8 waves a golden giant joins in. Beating it gives you one of three epic upgrades on the spot.
 - **Bosses:** one comes every fifth wave. The Slime King is always first; after him come a shaman orc, a rhino
   beetle, a giant bat, a maw plant and a witch in random order. Each has a moment when it is weak.
@@ -63,7 +65,7 @@ How the game got this way, and what is still open, is in `PLAN.md`.
 | `stats.blood` | Every stat (start value, step, limits), tiers and their odds |
 | `game.blood` | The simulation. `enemies.blood` says how waves get harder |
 | `weapons.blood` | The four classes: where their stats start and how each attacks |
-| `enemies.blood` | Every kind of enemy in one table, what a wave is made of, and how each attacks |
+| `enemies.blood` | Every kind of enemy in one table, the themes of waves, and how each attacks |
 | `specials.blood` | The special upgrades bosses give, and those that run on their own |
 | `effects.blood` | Burn, poison, lightning and bleeding |
 | `defense.blood` | Armor, healing, thorns, shield and heart rush |
