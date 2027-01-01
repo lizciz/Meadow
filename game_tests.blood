@@ -288,6 +288,8 @@ test "sprites are rectangles of the declared width" {
     check_art(DIE, 9)
     check_art(BAT_UP, 16)
     check_art(SLIME_TALL, 14)
+    for art in [BRAMBLE, BRAMBLE_ROOTED] { check_art(art, BRAMBLE_W.to_u64()) }
+    check_art(BURR, BURR_W.to_u64())
     check_art(MOTHER, MOTHER_W.to_u64())
     check_art(DRIFTER, DRIFTER_W.to_u64())
     check_art(IRONMITE, IRONMITE_W.to_u64())

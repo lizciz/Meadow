@@ -6,10 +6,10 @@
 namespace meadow
 
 @derive(Copy, Eq, Show)
-pub enum Kind { Slime, Bat, Brute, King, Mite, Boar, Spitter, Snail, Orc, Ghost, Beetle, Shaman, Rhino, GiantBat, Maw, Witch, Ironmite, Drifter, Mother }
+pub enum Kind { Slime, Bat, Brute, King, Mite, Boar, Spitter, Snail, Orc, Ghost, Beetle, Shaman, Rhino, GiantBat, Maw, Witch, Ironmite, Drifter, Mother, Bramble }
 
 /// Every kind, in the order of `ENEMIES`.
-pub const KINDS: [Kind; 19] = [.Slime, .Bat, .Brute, .King, .Mite, .Boar, .Spitter, .Snail, .Orc, .Ghost, .Beetle, .Shaman, .Rhino, .GiantBat, .Maw, .Witch, .Ironmite, .Drifter, .Mother]
+pub const KINDS: [Kind; 20] = [.Slime, .Bat, .Brute, .King, .Mite, .Boar, .Spitter, .Snail, .Orc, .Ghost, .Beetle, .Shaman, .Rhino, .GiantBat, .Maw, .Witch, .Ironmite, .Drifter, .Mother, .Bramble]
 
 @derive(Copy)
 pub struct Breed {
@@ -41,7 +41,7 @@ pub struct Breed {
     pub boss: bool = false
 }
 
-pub const ENEMIES: [Breed; 19] = [
+pub const ENEMIES: [Breed; 20] = [
     Breed { hp: 20.0, damage: 20.0, speed: 30.0, radius: 7.0, often: 8.0, color: 0x7ddc5a },
     Breed { hp: 10.0, damage: 15.0, speed: 50.0, radius: 6.0, points: 2, from: 2, often: 5.0, color: 0xa77be0 },
     Breed { hp: 60.0, damage: 35.0, speed: 21.0, radius: 13.0, give: 0.45, points: 5, from: 4, cost: 5, often: 2.5, luck: 5.0, color: 0xe8638c },
@@ -63,6 +63,7 @@ pub const ENEMIES: [Breed; 19] = [
     Breed { hp: 8.0, damage: 10.0, speed: 62.0, radius: 4.5, armor: 5.0, from: 12, cost: 3, group: 4, more: 2, often: 1.5, luck: 0.5, color: 0x6f9ac8 },
     Breed { hp: 22.0, damage: 20.0, speed: 170.0, radius: 7.0, points: 3, from: 7, cost: 4, more: 2, often: 2.0, color: 0x35c9c0 },
     Breed { hp: 320.0, damage: 25.0, speed: 14.0, radius: 15.0, give: 0.12, points: 15, from: 18, cost: 16, most: 3, often: 1.2, luck: 6.0, color: 0xd9822b },
+    Breed { hp: 60.0, damage: 18.0, speed: 26.0, radius: 8.0, give: 0.7, points: 6, from: 21, cost: 8, more: 1, most: 5, often: 2.0, luck: 2.5, color: 0xff8fa3 },
 ]
 
 pub const BOAR_SPEED: f32 = 230.0
@@ -93,6 +94,21 @@ pub const DRIFT_DRAG: f32 = 0.45
 pub const DRIFT_TOSS: f32 = 0.7
 /// The share of its sideways speed it loses per second on top. Without it, it would circle you forever.
 pub const DRIFT_GRIP: f32 = 1.1
+/// From how far away a bramble takes root, how long that takes, and how far you must be before it comes after you.
+pub const ROOT_SIGHT: f32 = 170.0
+pub const ROOT_TIME: f32 = 0.8
+pub const ROOT_LEAVE: f32 = 230.0
+/// Its armor while it is rooted.
+pub const ROOTED_ARMOR: f32 = 3.0
+/// Seconds between two spiky balls, seconds one is in the air, and how far from the marked spot it hits.
+pub const BURR_EVERY: f32 = 2.6
+pub const BURR_TIME: f32 = 1.2
+pub const BURR_BLAST: f32 = 14.0
+/// How long a ball stays where it fell, how big it is there, and the damage of walking into it.
+pub const BURR_LIFE: f32 = 5.0
+pub const BURR_RADIUS: f32 = 4.0
+pub const BURR_DAMAGE: f32 = 12.0
+pub const MAX_BURRS: u64 = 40
 /// A broodmother hatches `HATCH` to `HATCH + HATCH_MORE` mites every 5 to 7 seconds, and 1 or 2 when a weapon hits her, but
 /// then not again right away. Of all those, this many live at once.
 pub const HATCH: u32 = 4
@@ -201,6 +217,10 @@ pub struct Puddle { pub x: f32, pub y: f32, pub life: f32, pub r: f32 = PUDDLE_R
     pub from: Kind = .Snail
 }
 
+/// A spiky ball on the ground.
+@derive(Copy)
+pub struct Burr { pub x: f32, pub y: f32, pub life: f32 }
+
 /// How far it reaches now: it spreads out at first, and dries up from the rim at the end.
 pub fn Puddle.reach(p: Puddle) -> f32 { p.r * std.f32.min(std.f32.min(1.0, 0.4 + p.life * 0.6), 0.5 + (p.full - p.life) * 2.5) }
 
@@ -214,7 +234,7 @@ pub fn spill(mut g: Game, x: f32, y: f32, r: f32, time: f32, from: Kind) {
 }
 
 pub fn Kind.breed(k: Kind) -> Breed {
-    let ix: u64 = match k { .Slime => 0, .Bat => 1, .Brute => 2, .King => 3, .Mite => 4, .Boar => 5, .Spitter => 6, .Snail => 7, .Orc => 8, .Ghost => 9, .Beetle => 10, .Shaman => 11, .Rhino => 12, .GiantBat => 13, .Maw => 14, .Witch => 15, .Ironmite => 16, .Drifter => 17, .Mother => 18 }
+    let ix: u64 = match k { .Slime => 0, .Bat => 1, .Brute => 2, .King => 3, .Mite => 4, .Boar => 5, .Spitter => 6, .Snail => 7, .Orc => 8, .Ghost => 9, .Beetle => 10, .Shaman => 11, .Rhino => 12, .GiantBat => 13, .Maw => 14, .Witch => 15, .Ironmite => 16, .Drifter => 17, .Mother => 18, .Bramble => 19 }
     ENEMIES[ix]
 }
 
@@ -232,7 +252,10 @@ pub fn Enemy.is_boss(e: Enemy) -> bool { e.kind.is_boss() }
 
 pub fn Enemy.radius(e: Enemy) -> f32 { e.kind.radius() * e.size }
 
-pub fn Enemy.give(e: Enemy) -> f32 { e.kind.breed().give * (if e.champion { 0.4 } else { 1.0 }) }
+/// Whether it is a bramble that has taken root.
+pub fn Enemy.rooted(e: Enemy) -> bool { e.kind is .Bramble && e.stage is .Strike }
+
+pub fn Enemy.give(e: Enemy) -> f32 { if e.rooted() { 0.0 } else { e.kind.breed().give * (if e.champion { 0.4 } else { 1.0 }) } }
 
 /// How much harder it hits than others of its kind.
 pub fn Enemy.might(e: Enemy) -> f32 { if e.champion { CHAMPION_MIGHT } else { 1.0 } }
@@ -299,7 +322,7 @@ pub fn Game.full_hp(g: Game, e: Enemy) -> f32 { if e.full > 0.0 { e.full } else 
 pub fn Game.armor_of(g: Game, e: Enemy) -> f32 {
     // Worn out, the beetle's shell stands open.
     if e.kind is .Rhino && e.stage is .Recover { return 0.0 }
-    e.kind.breed().armor * e.might() * (1.0 + HARDER * e.kind.waves_since(g.wave))
+    (if e.rooted() { ROOTED_ARMOR } else { e.kind.breed().armor }) * e.might() * (1.0 + HARDER * e.kind.waves_since(g.wave))
 }
 
 // How waves get harder: a bigger budget, spent faster, on tougher kinds. Each enemy also gets a little
@@ -364,11 +387,11 @@ pub const THEMES: [Theme; 7] = [
     // Stampede.
     Theme { main: .Boar, others: [.Brute, .Brute], small: .Mite, from: 7 }
     // Siege.
-    Theme { main: .Brute, others: [.Spitter, .Spitter], small: .Mite, from: 9 }
+    Theme { main: .Brute, others: [.Spitter, .Bramble], small: .Mite, from: 9 }
     // Armory.
     Theme { main: .Beetle, others: [.Orc, .Ironmite], small: .Slime, from: 10 }
     // Swamp.
-    Theme { main: .Snail, others: [.Spitter, .Spitter], small: .Slime, from: 12 }
+    Theme { main: .Snail, others: [.Spitter, .Bramble], small: .Slime, from: 12 }
 ]
 /// The theme of a wave with anyone in it, and how often it comes.
 pub const MIXED: u64 = 7
@@ -669,6 +692,7 @@ priv fn steer(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, pace: f32) ->
             }
             (dx * speed, dy * speed)
         }
+        .Bramble => bramble(mut g, mut e, dx, dy, d, speed)
         .Orc => match e.stage {
             .Roam => {
                 if e.wait <= 0.0 && d < e.radius() + 38.0 {
@@ -699,6 +723,63 @@ priv fn steer(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, pace: f32) ->
         }
         _ => if e.is_boss() { steer_boss(mut g, mut e, dx, dy, d, speed, pace) } else { (dx * speed, dy * speed) }
     }
+}
+
+/// Walks up to you on its vines, takes root and lobs spiky balls. Only when you get far away does it pull itself out and
+/// follow. `to_x` says whether the next ball goes where you are heading.
+priv fn bramble(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, speed: f32) -> (f32, f32) {
+    match e.stage {
+        .Roam => {
+            let seen: bool = std.f32.abs(dx * d) < VIEW_W - 8.0 && std.f32.abs(dy * d) < VIEW_H - 14.0
+            if e.wait <= 0.0 && seen && d < ROOT_SIGHT { e.go(.WindUp, ROOT_TIME); g.say(BURROW) }
+            return (dx * speed, dy * speed)
+        }
+        .WindUp => if e.left <= 0.0 { e.go(.Strike, 1.0); e.wait = 0.6; e.to_x = 0.0 }
+        .Strike => {
+            // A whole second too far away, so it never flips back and forth.
+            if d < ROOT_LEAVE { e.left = 1.0 }
+            if e.left <= 0.0 { e.go(.Recover, 0.6); g.say(BURROW) }
+            else if e.wait <= 0.0 { lob_burrs(mut g, e); e.wait = BURR_EVERY; e.to_x = 1.0 - e.to_x }
+        }
+        .Recover => if e.left <= 0.0 { e.go(.Roam, 0.0); e.wait = 1.0 }
+    }
+    (0.0, 0.0)
+}
+
+/// Lobs a spiky ball at where you are or where you are heading; a champion adds one on either side.
+priv fn lob_burrs(mut g: Game, e: Enemy) {
+    g.say(THROW)
+    let (x, y): (f32, f32) = (g.x + g.step_x * BURR_TIME * e.to_x, g.y + g.step_y * BURR_TIME * e.to_x)
+    let d: f32 = std.f32.max(length(x - e.x, y - e.y), 0.01)
+    for k in -1i32..2 {
+        if k != 0 && !e.champion { continue }
+        let off: f32 = k.to_f32() * 42.0
+        g.lobs.push(Lob { cargo: .Burr, x0: e.x, y0: e.y, x: x - (y - e.y) / d * off, y: y + (x - e.x) / d * off, r: BURR_BLAST, left: BURR_TIME, full: BURR_TIME, from: .Bramble })
+    }
+}
+
+/// A ball comes down. It hurts whoever is under it, and stays.
+pub fn drop_burr(mut g: Game, l: Lob) {
+    g.say(BONK)
+    burst(mut g, l.x, l.y, 5, 0x8a4b2d)
+    if g.burrs.len() >= MAX_BURRS {
+        let oldest: u64 = 0
+        for i in 0..g.burrs.len() { if g.burrs[i].life < g.burrs[oldest].life { oldest = i } }
+        g.burrs[oldest] = Burr { x: l.x, y: l.y, life: BURR_LIFE }
+    } else { g.burrs.push(Burr { x: l.x, y: l.y, life: BURR_LIFE }) }
+    if g.safe <= 0.0 && length(g.x - l.x, g.y - l.y) < l.r { hurt(mut g, Kind.Bramble.damage(), .Bramble) }
+}
+
+/// Spiky balls wait on the ground. Unlike puddles they go through `hurt`, so armor, dodge and shield help.
+pub fn run_burrs(mut g: Game) {
+    let body: f32 = 5.0 * g.stat(SIZE)
+    let hit: bool = false
+    for i in 0..g.burrs.len() {
+        g.burrs[i].life -= DT
+        if length(g.burrs[i].x - g.x, g.burrs[i].y - g.y) < BURR_RADIUS + body { hit = true }
+    }
+    g.burrs.retain { b => b.life > 0.0 }
+    if hit && g.safe <= 0.0 { hurt(mut g, BURR_DAMAGE, .Bramble) }
 }
 
 /// A weapon hit enemy `i`. If it is a broodmother, that shakes some mites loose. So it is the number of hits that counts,
@@ -801,7 +882,7 @@ pub fn move_enemies(mut g: Game) {
         let over: bool = g.is_over()
         let pace: f32 = if e.stun > 0.0 { 0.0 } else { g.pace() * g.drag(e.x, e.y) }
         // A stun or a fright breaks off an attack.
-        if (e.stun > 0.0 || e.fear > 0.0) && e.stage is .WindUp | .Strike { e.go(.Roam, 0.0); e.wait = 1.0 }
+        if (e.stun > 0.0 || e.fear > 0.0) && e.stage is .WindUp | .Strike && !e.rooted() { e.go(.Roam, 0.0); e.wait = 1.0 }
         e.stun = std.f32.max(0.0, e.stun - DT)
         e.shock_in = std.f32.max(0.0, e.shock_in - DT)
         e.t += DT * pace
@@ -814,7 +895,7 @@ pub fn move_enemies(mut g: Game) {
         let (vx, vy): (f32, f32) = if e.kind is .Drifter {
             let way: f32 = if over || e.fear > 0.0 { -1.0 } else { 1.0 }
             glide(mut e, dx / d * way, dy / d * way, g.pace() * g.drag(e.x, e.y))
-        } else if over || e.fear > 0.0 {
+        } else if over && e.rooted() { (0.0, 0.0) } else if over || (e.fear > 0.0 && !e.rooted()) {
             // Once you are down everyone wanders off; those in fear run.
             let away: f32 = e.kind.speed() * gait(e) * pace * (if over { -0.6 } else { -1.8 })
             (dx / d * away, dy / d * away)
@@ -827,7 +908,7 @@ pub fn move_enemies(mut g: Game) {
         e.ky = e.ky * 0.86
         // Shoulder other enemies aside so they form a crowd and not a stack.
         let r: f32 = e.radius()
-        if !charging && !e.is_great() {
+        if !charging && !e.is_great() && !e.rooted() {
             for j in 0..n {
                 if j == i { continue }
                 let o: Enemy = g.enemies[j]
@@ -871,6 +952,7 @@ pub fn move_enemies(mut g: Game) {
             g.enemies[i].vy = 0.0
             g.enemies[i].to_x = 0.0
             g.enemies[i].to_y = 0.0
+            if g.enemies[i].rooted() { g.enemies[i].stage = .Roam }
         }
     }
 }

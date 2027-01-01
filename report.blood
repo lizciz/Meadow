@@ -104,6 +104,7 @@ priv fn steer_bot(g: Game) -> u32 {
                 if along > 0.0 && across < 14.0 { bad += 3.0 }
             }
             for b in g.balls { if !b.back && length(b.x + b.vx * 0.3 - x, b.y + b.vy * 0.3 - y) < 16.0 { bad += 3.0 } }
+            for b in g.burrs { if length(b.x - x, b.y - y) < BURR_RADIUS + 9.0 { bad += 4.0 } }
             for p in g.puddles { if length(p.x - x, p.y - y) < p.reach() + 3.0 { bad += 0.7 } }
         }
         // Nobody to fight means walking up to someone.

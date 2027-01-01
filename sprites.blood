@@ -28,9 +28,9 @@ pub fn ink(c: u8, kind: Kind) -> u32 {
         'V' => 0x7d66c9
         'm' => 0xc3c9d1
         'M' => 0x7d8492
-        '1' => match kind { .Slime => 0x3f9a45, .Bat => 0x5b3d91, .Brute => 0xa3315f, .King => 0x2a5f9e, .Mite => 0x9a4a1e, .Boar => 0x6e4426, .Spitter => 0x8f7a1e, .Snail => 0x6f8a2e, .Orc => 0x3a5c30, .Ghost => 0x8fa9c4, .Beetle => 0x3f4c68, .Shaman => 0x3a5c30, .Rhino => 0x5a2320, .GiantBat => 0x3b2766, .Maw => 0x1f5f5a, .Witch => 0x2b2147, .Ironmite => 0x2f4f78, .Drifter => 0x1a6f78, .Mother => 0x8a3a1e }
-        '2' => match kind { .Slime => 0x6cc551, .Bat => 0x8359c0, .Brute => 0xd64d7f, .King => 0x4f9be0, .Mite => 0xe79b2f, .Boar => 0x9a6840, .Spitter => 0xd6b83c, .Snail => 0xa3c957, .Orc => 0x5e8f4a, .Ghost => 0xb8cfe4, .Beetle => 0x6f82a8, .Shaman => 0x5e8f4a, .Rhino => 0x9c3f35, .GiantBat => 0x6a45a8, .Maw => 0x2f9080, .Witch => 0x4a3a80, .Ironmite => 0x5f8fc4, .Drifter => 0x35b9b4, .Mother => 0xd9822b }
-        '3' => match kind { .Slime => 0xc4f08a, .Bat => 0xb795ea, .Brute => 0xf7a1bd, .King => 0xb8e4ff, .Mite => 0xffd98a, .Boar => 0xe0a58a, .Spitter => 0xf5e79a, .Snail => 0xc79be8, .Orc => 0x8fbf6a, .Ghost => 0xf0f7ff, .Beetle => 0xc3d2ee, .Shaman => 0x8fbf6a, .Rhino => 0xe08a6a, .GiantBat => 0xb795ea, .Maw => 0x8fe0c0, .Witch => 0x8a78c8, .Ironmite => 0xc8e4ff, .Drifter => 0xb8fff0, .Mother => 0xffd98a }
+        '1' => match kind { .Slime => 0x3f9a45, .Bat => 0x5b3d91, .Brute => 0xa3315f, .King => 0x2a5f9e, .Mite => 0x9a4a1e, .Boar => 0x6e4426, .Spitter => 0x8f7a1e, .Snail => 0x6f8a2e, .Orc => 0x3a5c30, .Ghost => 0x8fa9c4, .Beetle => 0x3f4c68, .Shaman => 0x3a5c30, .Rhino => 0x5a2320, .GiantBat => 0x3b2766, .Maw => 0x1f5f5a, .Witch => 0x2b2147, .Ironmite => 0x2f4f78, .Drifter => 0x1a6f78, .Mother => 0x8a3a1e, .Bramble => 0x4a5f22 }
+        '2' => match kind { .Slime => 0x6cc551, .Bat => 0x8359c0, .Brute => 0xd64d7f, .King => 0x4f9be0, .Mite => 0xe79b2f, .Boar => 0x9a6840, .Spitter => 0xd6b83c, .Snail => 0xa3c957, .Orc => 0x5e8f4a, .Ghost => 0xb8cfe4, .Beetle => 0x6f82a8, .Shaman => 0x5e8f4a, .Rhino => 0x9c3f35, .GiantBat => 0x6a45a8, .Maw => 0x2f9080, .Witch => 0x4a3a80, .Ironmite => 0x5f8fc4, .Drifter => 0x35b9b4, .Mother => 0xd9822b, .Bramble => 0x86a53a }
+        '3' => match kind { .Slime => 0xc4f08a, .Bat => 0xb795ea, .Brute => 0xf7a1bd, .King => 0xb8e4ff, .Mite => 0xffd98a, .Boar => 0xe0a58a, .Spitter => 0xf5e79a, .Snail => 0xc79be8, .Orc => 0x8fbf6a, .Ghost => 0xf0f7ff, .Beetle => 0xc3d2ee, .Shaman => 0x8fbf6a, .Rhino => 0xe08a6a, .GiantBat => 0xb795ea, .Maw => 0x8fe0c0, .Witch => 0x8a78c8, .Ironmite => 0xc8e4ff, .Drifter => 0xb8fff0, .Mother => 0xffd98a, .Bramble => 0xcfe27a }
         _ => 0xff00ff
     }
 }
@@ -811,6 +811,65 @@ pub const IRONMITE: str = """
     k1111k11k
     kwknnwknk
     .k.k.k.k.
+    """
+
+pub const BRAMBLE_W: i32 = 19
+
+/// On its way, on four vines.
+pub const BRAMBLE: str = """
+    ......kk.k.kk......
+    .....kppkpkppk.....
+    .....kpppppppk.....
+    ..k..kk33333kk..k..
+    ...kk333332222kk...
+    ...kk333222222kk...
+    .k.k32ww222ww22k.k.
+    ..kk22wk222wk22kk..
+    ...k22222222221k...
+    ...kk222kkk211kk...
+    ....k222211111k....
+    .....kk11111kk.....
+    .....k2kkkkkk2k....
+    ....k2kk2kk2kk2k...
+    ...k2kk2k..k2kk2k..
+    ...k2kk2k..k2kk2k..
+    ..k1k..k1kk1k..k1k.
+    k11k..k1k..k1k..k1k
+    .....k1k....k1k....
+    """
+
+/// Rooted, with its mouth to the sky.
+pub const BRAMBLE_ROOTED: str = """
+    ...................
+    ......kk...kk......
+    .....kpkkkkkpk.....
+    .....kprrrrrpk.....
+    ..k..kk33333kk..k..
+    ...kk333332222kk...
+    ...kk333222222kk...
+    .k.k32kw222kw22k.k.
+    ..kk22wk222wk22kk..
+    ...k22222222221k...
+    ...kk222kkk211kk...
+    .2..k222211111k..2.
+    ..2k2kk11111kk2k2..
+    .khnnhnkkkkknnhnnk.
+    khnnhnnhnnhnnhnnhnk
+    ..kkkkkkkkkkkkkkk..
+    """
+
+pub const BURR_W: i32 = 9
+
+pub const BURR: str = """
+    ....k....
+    .k..k..k.
+    ..kkhkk..
+    ..khehk..
+    kkhehhnkk
+    ..khhnk..
+    ..kknkk..
+    .k..k..k.
+    ....k....
     """
 
 pub const MOTHER_W: i32 = 31

@@ -514,6 +514,14 @@ priv fn draw_enemy(mut px: [u32], e: Enemy, x: i32, y: i32, flip: bool) {
         }
         .Mite => stamp(mut px, e, x, y, MITE, -3, -5 - (e.t * 16.0).to_i32() % 2, Look { w: MITE_W, kind: e.kind, gold, flat })
         .Ironmite => stamp(mut px, e, x, y, IRONMITE, -4, -7 - (e.t * 14.0).to_i32() % 2, Look { w: IRONMITE_W, kind: e.kind, gold, flat })
+        .Bramble => {
+            let look = Look { w: BRAMBLE_W, kind: e.kind, gold, flat, flip }
+            if e.stage is .Roam { stamp(mut px, e, x, y, BRAMBLE, -9, -18 - (e.t * 5.0).to_i32() % 2, look) } else {
+                // It sinks in as it takes root, and ducks just before it spits.
+                let sink: i32 = match e.stage { .WindUp => 0 - (e.left / ROOT_TIME * 3.0).to_i32(), .Strike if e.wait < 0.25 => 1, _ => 0 }
+                stamp(mut px, e, x, y, BRAMBLE_ROOTED, -9, -13 + sink, look)
+            }
+        }
         .Mother => {
             // She trembles before she hatches some.
             let shake: i32 = if e.wait < HATCH_WARN { (e.wait * 40.0).to_i32() % 2 * 2 - 1 } else { 0 }
@@ -981,6 +989,14 @@ pub fn draw(g: Game, mut px: [u32]) {
         ring(mut px, cam.sx(g.blast_x), cam.sy(g.blast_y), r - 3.0, 0xffffff, a)
     }
     for p in g.puddles { draw_puddle(mut px, p, cam) }
+    for b in g.burrs {
+        // The last second it blinks.
+        if b.life < 1.0 && (b.life * 10.0).to_i32() % 2 == 1 { continue }
+        let x: i32 = cam.sx(b.x)
+        let y: i32 = cam.sy(b.y)
+        oval(mut px, x, y, 7, 4, 0xff4d5e, 110)
+        blit(mut px, BURR, x - 4, y - 7, Look { w: BURR_W })
+    }
     for e in g.enemies { draw_threat(mut px, e, cam) }
     for l in g.lobs { draw_warning(mut px, cam.sx(l.x), cam.sy(l.y), l.r, l.done()) }
     draw_aura(mut px, g, cam.sx(g.x), cam.sy(g.y))
@@ -989,7 +1005,7 @@ pub fn draw(g: Game, mut px: [u32]) {
         let e: Enemy = g.enemies[at]
         let x: i32 = cam.sx(e.x)
         let y: i32 = cam.sy(e.y)
-        let r: i32 = match e.kind { .King => 19, .Witch => 11, .Maw => 23, .GiantBat => 15, .Rhino => 24, .Shaman => 17, .Brute => 13, .Mite => 3, .Boar | .Snail => 9, .Orc => 11, .Spitter | .Beetle => 8, .Ironmite => 4, .Drifter => 6, .Mother => 16, _ => 6 }
+        let r: i32 = match e.kind { .King => 19, .Witch => 11, .Maw => 23, .GiantBat => 15, .Rhino => 24, .Shaman => 17, .Brute => 13, .Mite => 3, .Boar | .Snail => 9, .Orc => 11, .Spitter | .Beetle => 8, .Ironmite => 4, .Drifter => 6, .Mother => 16, .Bramble => 8, _ => 6 }
         let r: i32 = (r.to_f32() * e.size).to_i32()
         if e.champion { draw_glory(mut px, e, x, y) }
         if !e.hidden() && !(e.kind is .Maw && g.boss.sunk) { oval(mut px, x, y, r, r / 2, 0x10261f, 90) }

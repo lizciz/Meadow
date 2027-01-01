@@ -400,3 +400,69 @@ test "there is a limit to her mites, and they are worth nothing" {
     g.tick(0)
     assert g.score == 0 && g.pickups.len() == 0 && g.enemies.len() == 1
 }
+
+/// A rooted bramble whose first ball is in the air.
+priv fn under_fire() -> Game {
+    let g = facing_one(.Bramble, 150.0)
+    until_warned(mut g)
+    let n: u32 = 0
+    while g.lobs.len() == 0 { g.tick(0); n += 1; assert n < 200 }
+    assert g.enemies[0].rooted()
+    g
+}
+
+test "a bramble's ball hits where you stood, and can be walked away from" {
+    for keys in [0u32, KEY_UP, KEY_DOWN, KEY_RIGHT] {
+        let g = under_fire()
+        g.stats[MOVE_SPEED] = 74.0
+        run(mut g, keys, 76)
+        assert (g.hp < 100.0) == (keys == 0) && g.burrs.len() == 1
+    }
+}
+
+test "the next ball goes where you are heading" {
+    let g = under_fire()
+    while g.lobs.len() > 0 { g.tick(KEY_UP) }
+    while g.lobs.len() == 0 { g.tick(KEY_UP) }
+    assert g.lobs[0].y < g.y - 60.0 && std.f32.abs(g.lobs[0].x - g.x) < 1.0
+}
+
+test "a spiky ball lies there for five seconds and hurts whoever walks into it" {
+    let g = facing_one(.Slime, 180.0)
+    g.enemies[0].stun = 100.0
+    g.burrs = [Burr { x: 0.0, y: -30.0, life: BURR_LIFE }]
+    run(mut g, 0, 200)
+    assert g.hp == 100.0
+    run(mut g, KEY_UP, 20)
+    assert g.hp == 100.0 - BURR_DAMAGE && g.burrs.len() == 1
+    run(mut g, KEY_DOWN, 60)
+    run(mut g, 0, 25)
+    assert g.burrs.len() == 0 && g.hp == 100.0 - BURR_DAMAGE
+}
+
+test "a rooted bramble follows only when you get far away" {
+    let g = under_fire()
+    g.safe = 1000.0
+    g.x = g.enemies[0].x - 215.0
+    run(mut g, 0, 300)
+    assert g.enemies[0].rooted()
+    g.x = g.enemies[0].x - 260.0
+    run(mut g, 0, 50)
+    assert g.enemies[0].rooted()
+    let x: f32 = g.enemies[0].x
+    run(mut g, 0, 120)
+    assert g.enemies[0].stage is .Roam && g.enemies[0].x < x
+}
+
+test "nothing moves a rooted bramble, and a stun only holds it up" {
+    let g = under_fire()
+    let x: f32 = g.enemies[0].x
+    assert g.enemies[0].give() == 0.0 && g.armor_of(g.enemies[0]) == ROOTED_ARMOR
+    g.enemies[0].fear = 1.0
+    run(mut g, 0, 30)
+    assert g.enemies[0].x == x && g.enemies[0].rooted()
+    let wait: f32 = g.enemies[0].wait
+    g.enemies[0].stun = 0.5
+    run(mut g, 0, 25)
+    assert g.enemies[0].wait == wait && g.enemies[0].rooted()
+}

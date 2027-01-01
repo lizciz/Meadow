@@ -38,6 +38,8 @@ pub enum Cargo {
     Bottle
     /// Explodes.
     Fire
+    /// A spiky ball, which stays where it falls.
+    Burr
     /// The plant comes up here.
     Sprout
 }
@@ -68,7 +70,7 @@ pub fn run_lobs(mut g: Game) {
         let last: u64 = g.lobs.len() - 1
         g.lobs[i] = g.lobs[last]
         g.lobs.truncate(last)
-        match l.cargo { .Bottle => break_bottle(mut g, l), .Fire => blow_up(mut g, l), .Sprout => come_up(mut g, l) }
+        match l.cargo { .Bottle => break_bottle(mut g, l), .Fire => blow_up(mut g, l), .Burr => drop_burr(mut g, l), .Sprout => come_up(mut g, l) }
         if g.is_over() { return }
     }
 }

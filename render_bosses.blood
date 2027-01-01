@@ -129,6 +129,7 @@ priv fn draw_lob(mut px: [u32], l: Lob, cam: Cam, ticks: u32) {
     match l.cargo {
         .Fire => draw_orb(mut px, .Fire, x, ground - high, ticks)
         .Sprout => ()
+        .Burr => blit_sized(mut px, BURR, x - 5, ground - high - 5, 1.2, Look { w: BURR_W, flip: (t * 12.0).to_i32() % 2 == 0 })
         .Bottle => {
             // It tumbles as it flies.
             let up: bool = (t * 10.0).to_i32() % 2 == 0

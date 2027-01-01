@@ -334,6 +334,7 @@ pub fn rise(mut g: Game) {
     g.shake = 0.4
     g.balls = []
     g.puddles = []
+    g.burrs = []
     g.lobs = []
     g.say(REBORN)
     let (x, y): (f32, f32) = (g.x, g.y)

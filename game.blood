@@ -196,6 +196,7 @@ pub struct Game {
     pub balls: Vec<Ball> = []
     pub puddles: Vec<Puddle> = []
     pub puddle_in: f32 = 0.0
+    pub burrs: Vec<Burr> = []
     /// Lightning bolts started this tick.
     pub zaps: u32 = 0
     pub boss: Boss = Boss {}
@@ -397,6 +398,7 @@ pub fn Game.tick(mut g: Game, keys: u32) {
             if g.phase is .Fight { run_balls(mut g) }
             if g.phase is .Fight { run_lobs(mut g) }
             if g.phase is .Fight { run_puddles(mut g) }
+            if g.phase is .Fight { run_burrs(mut g) }
             // After the touch, so even an enemy that dies on your thorns gets its hit in first.
             if g.phase is .Fight { prick(mut g); mend(mut g) }
             if g.phase is .Fight { gather(mut g) }
@@ -405,6 +407,7 @@ pub fn Game.tick(mut g: Game, keys: u32) {
                 enter(mut g, .Clear)
                 g.balls = []
                 g.puddles = []
+                g.burrs = []
                 g.lobs = []
                 g.say(WAVE_CLEAR)
                 let heal: f32 = g.stat(MAX_HEALTH) * WAVE_HEAL
