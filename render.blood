@@ -748,27 +748,23 @@ priv fn draw_shot(mut px: [u32], g: Game, s: Shot, cam: Cam) {
         }
         .Orb if s.hang > 0.0 => {
             // Dark in the middle, with a ring closing in.
-            let part: f32 = s.hang / HANG_TIME
-            let wide: i32 = (9.0 * s.size).to_i32()
-            let core: i32 = (6.0 * s.size).to_i32()
-            ring(mut px, x, y, 12.0 + (g.pull_reach(s) - 12.0) * part, 0xb68cf0, 170)
-            oval(mut px, x, y - 7, wide, wide, 0xb68cf0, 90)
-            oval(mut px, x, y - 7, core, core, 0x1b1230, 256)
+            let part: f32 = std.f32.min(1.0, s.hang / g.stat(ORB_DELAY))
+            ring(mut px, x, y, 12.0 + (g.stat(PULL_SIZE) - 12.0) * part, 0xb68cf0, 170)
+            oval(mut px, x, y - 7, 9, 9, 0xb68cf0, 90)
+            oval(mut px, x, y - 7, 6, 6, 0x1b1230, 256)
             oval(mut px, x, y - 7, 2, 2, 0xffffff, (256.0 * (1.0 - part)).to_u32())
         }
         .Orb => {
             let beat: i32 = (g.ticks / 4).to_i32() % 2
-            // A singularity grows with every orb upgrade.
-            let more: i32 = (5.0 * (s.size - 1.0) + 0.5).to_i32()
-            oval(mut px, x, y, 5 + more, 3 + more / 2, 0x10261f, 80)
+            oval(mut px, x, y, 5, 3, 0x10261f, 80)
             // A faint tail.
             for k in 1i32..5 {
                 let back: f32 = k.to_f32() * 0.035
-                oval(mut px, cam.sx(s.x - s.vx * back), cam.sy(s.y - s.vy * back) - 7, 5 + more - k, 5 + more - k, 0xb68cf0, 90)
+                oval(mut px, cam.sx(s.x - s.vx * back), cam.sy(s.y - s.vy * back) - 7, 5 - k, 5 - k, 0xb68cf0, 90)
             }
-            oval(mut px, x, y - 7, 7 + more + beat, 7 + more + beat, 0xb68cf0, 70)
-            oval(mut px, x, y - 7, 5 + more, 5 + more, 0x7d4fc2, 256)
-            oval(mut px, x, y - 7, 3 + more / 2, 3 + more / 2, if g.has(SP_SINGULARITY) { 0x1b1230 } else { 0xb68cf0 }, 256)
+            oval(mut px, x, y - 7, 7 + beat, 7 + beat, 0xb68cf0, 70)
+            oval(mut px, x, y - 7, 5, 5, 0x7d4fc2, 256)
+            oval(mut px, x, y - 7, 3, 3, 0xb68cf0, 256)
             oval(mut px, x - 1, y - 8, 1, 1, 0xffffff, 256)
         }
         .Echo => ring(mut px, x, y, std.f32.max(2.0, 40.0 * s.left), 0xd9c2ff, 200)

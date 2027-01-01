@@ -92,7 +92,9 @@ pub const FIELD_SLOW: u64 = 82
 pub const PUSH_FORCE: u64 = 83
 pub const PUSH_WAIT: u64 = 84
 pub const PUSH_STUN: u64 = 85
-pub const STAT_COUNT: u64 = 86
+pub const PULL_SIZE: u64 = 86
+pub const ORB_DELAY: u64 = 87
+pub const STAT_COUNT: u64 = 88
 
 /// What a stat belongs to, or damage came from: the body everyone has, a boss's power, an ability, or a class's weapon.
 @derive(Copy, Eq, Show)
@@ -140,7 +142,7 @@ pub struct Stat {
     pub hi: f32
 }
 
-pub const STATS: [Stat; 86] = [
+pub const STATS: [Stat; 88] = [
     Stat { name: "DAMAGE", about: "HOW HARD EACH HIT LANDS", base: 10.0, step: 0.2, how: .Grow, lo: 1.0, hi: 999.0 },
     Stat { name: "ATTACK SPEED", brief: "ATK SPEED", about: "ATTACKS PER SECOND", base: 2.0, step: 0.12, how: .Grow, unit: .PerSecond, lo: 0.3, hi: 400.0 },
     Stat { name: "ATTACK RANGE", brief: "ATK RANGE", about: "HOW FAR AWAY YOU CAN HIT", base: 37.0, step: 0.12, lo: 15.0, hi: 260.0 },
@@ -210,7 +212,7 @@ pub const STATS: [Stat; 86] = [
     Stat { name: "ORB SPEED", about: "HOW FAST ORBS FLY", base: 110.0, step: 0.2, source: .Staff, lo: 40.0, hi: 800.0 },
     Stat { name: "BURST SIZE", about: "HOW FAR AN ORB EXPLODES", base: 30.0, step: 0.15, source: .Staff, lo: 10.0, hi: 250.0 },
     Stat { name: "EDGE POWER", about: "DAMAGE AT THE EDGE OF AN EXPLOSION. THE MIDDLE ALWAYS GETS 100", base: 0.4, step: 0.12, how: .Plus, unit: .Percent, source: .Staff, lo: 0.0, hi: 10.0 },
-    Stat { name: "ORB PULL", about: "HOW HARD A FLYING ORB PULLS ENEMIES TOGETHER", base: 25.0, step: 0.4, source: .Staff, lo: 2.0, hi: 600.0 },
+    Stat { name: "ORB PULL", about: "HOW HARD YOUR ORBS PULL ENEMIES IN. LESS AND LESS FARTHER AWAY", base: 60.0, step: 0.1, source: .Staff, needs: SP_SINGULARITY, lo: 2.0, hi: 600.0 },
     Stat { name: "ECHO CHANCE", about: "CHANCE THAT AN ORB EXPLODES AGAIN. PAST 100 EVEN MORE OFTEN", base: 0.1, step: 0.1, how: .Plus, unit: .Percent, source: .Staff, lo: 0.0, hi: 5.0 },
     Stat { name: "STAB WIDTH", about: "HOW WIDE YOU STAB. THROWN KNIVES PIERCE ONE MORE ENEMY FOR EVERY 10", base: 10.0, step: 0.25, source: .Dagger, lo: 2.0, hi: 200.0 },
     Stat { name: "FIRST STRIKE", brief: "1ST STRIKE", about: "EXTRA DAMAGE TO ENEMIES THAT ARE NOT HURT YET", base: 1.0, step: 0.4, how: .Plus, unit: .Percent, source: .Dagger, lo: 0.0, hi: 100.0 },
@@ -227,6 +229,8 @@ pub const STATS: [Stat; 86] = [
     Stat { name: "PUSH FORCE", about: "HOW FAR YOUR FIELD THROWS ENEMIES", base: 260.0, step: 0.2, needs: SP_PUSH, lo: 50.0, hi: 1500.0 },
     Stat { name: "PUSH WAIT", about: "TIME BETWEEN TWO PUSHES OF YOUR FIELD", base: 3.0, step: 0.14, unit: .Seconds, needs: SP_PUSH, lower_is_better: true, lo: 0.8, hi: 20.0 },
     Stat { name: "PUSH STUN", about: "CHANCE THAT A PUSH STUNS", base: 0.25, step: 0.1, how: .Plus, unit: .Percent, needs: SP_PUSH, lo: 0.0, hi: 1.0 },
+    Stat { name: "PULL SIZE", about: "HOW FAR AWAY YOUR ORBS PULL", base: 70.0, step: 0.1, source: .Staff, needs: SP_SINGULARITY, lo: 10.0, hi: 600.0 },
+    Stat { name: "ORB DELAY", about: "HOW LONG AN ORB STOPS AND PULLS BEFORE IT EXPLODES", base: 0.6, step: 0.2, unit: .Seconds, source: .Staff, needs: SP_SINGULARITY, lo: 0.1, hi: 60.0 },
 ]
 
 @derive(Copy, Eq, Show)

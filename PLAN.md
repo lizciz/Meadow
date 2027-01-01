@@ -1,25 +1,15 @@
-# Singularity, made weaker (version 0.5.1)
+# Singularity (version 0.6.0)
 
-Made 2027-01-01. It pulled far too hard. Now you cast one slow orb, 35% as often. It pulls nobody in flight, stops where it
-hits or at the end of its way, pulls at a third of the old strength for 0.6 s and explodes. Every orb upgrade makes it
-bigger and stronger instead of adding orbs. There are no limits on that, on purpose.
+Made 2027-01-01, in three tries. It pulled far too hard at first: 135 px/s within 85 px. Then it became one slow orb that grew with every orb
+upgrade and cast 35% as often, which was a different way to play and no better. Now it is the normal orb with a pull:
 
-**After the first try** the slow casting and flight felt good, but it was too weak. So it now pulls twice as far (140 px), for
-1.25 s instead of 0.6, and hardest close by: 100 px/s in the middle and 30 at the edge, instead of 45 everywhere. That took
-the bots' mean from wave 14.5 to about 17.5. With 1.0 or 1.5 s it was the same. A mage who picks freely gets to 21.9, so if it
-still feels weak, it lacks damage more than pull.
+- **Orbs fly, hit and come as fast as always,** and more orbs are more orbs again.
+- **The pull** works in flight too: 60 px/s in the middle, 18 at the edge, within 70 px. Slow enemies close by are held, others slowed down.
+- **Its own cards,** only once you have it: Orb Pull (+10%, was +40%), Pull Size (+10%) and Orb Delay (+20%, from 0.6 s).
+- **Other orbs keep their faint pull** of 25 px/s, which can't be upgraded.
 
-**Measured with the first version:** the 35% (`SINGULAR_HASTE` in `specials.blood`) was a first guess, and the bots say it is too low.
-80 mage runs per row, each given Singularity by the first boss:
-
-| Attack speed left | Middle run ends at wave | Mean | Runs reaching 31 | Runs over by wave 10 |
-|---|---|---|---|---|
-| **35%** | 15 | 14.5 | 6 | 28 |
-| 50% | 15 | 17.4 | 12 | 24 |
-| 70% | 22 | 20.3 | 18 | 18 |
-| 100% | 28 | 23.6 | 34 | 14 |
-| A mage who picks freely | 25 | 21.9 | 29 | 18 |
-| The old Singularity | 30 | 24.4 | 39 | 14 |
+Bots that get it from the first boss end at wave 23.6 on average, against 25.1 when they pick freely: about the same, as
+a few waves are chance.
 
 # Plan: tougher bosses, waves with a theme, four new enemies
 
