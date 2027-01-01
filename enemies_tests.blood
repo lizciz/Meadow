@@ -338,3 +338,65 @@ test "a drifter bounces off a tree" {
     run(mut g, 0, 20)
     assert g.enemies[0].vx < -50.0 && g.enemies[0].x < p.x
 }
+
+priv fn brood_of(g: Game) -> u32 {
+    let n: u32 = 0
+    for e in g.enemies { if e.brood { n += 1 } }
+    n
+}
+
+test "a broodmother hatches a few mites every few seconds" {
+    let g = facing_one(.Mother, 120.0)
+    g.safe = 1000.0
+    g.enemies[0].wait = 0.5
+    run(mut g, 0, 40)
+    let first: u32 = brood_of(g)
+    assert first >= 4 && first <= 6
+    run(mut g, 0, 430)
+    assert brood_of(g) >= 8 && brood_of(g) <= 12
+}
+
+test "many small hits hatch more mites than few big ones, and fire hatches none" {
+    let born: [u32; 2] = [0; 2]
+    for k in 0u64..2 {
+        let g = as_class(0, 30.0)
+        g.stats[DAMAGE] = if k == 0 { 5.0 } else { 30.0 }
+        g.coming = [Batch { kind: .Slime, n: 5 }]
+        g.spawn_in = 1000.0
+        g.safe = 1000.0
+        g.enemies = []
+        put_enemy(mut g, .Mother, 34.0, 0.0)
+        g.enemies[0].wait = 1000.0
+        g.stats[CLEAVE] = 0.0
+        let seen: u32 = 0
+        let n: u32 = 0
+        while g.enemies.len() > 0 && g.enemies[0].hp > 200.0 {
+            // Held in place, or she would end up right on top of you.
+            g.enemies[0].x = 34.0
+            g.tick(0)
+            n += 1
+            assert n < 2000
+            // Count them and take them away, so the blows all go to her.
+            seen += brood_of(g)
+            g.enemies.truncate(1)
+        }
+        born[k] = seen
+    }
+    assert born[1] > 0 && born[0] > born[1] * 3
+    let g = facing_one(.Mother, 120.0)
+    g.enemies[0].wait = 1000.0
+    for _ in 0..20 { wound(mut g, 0, 3.0, false, .Burn); g.tick(0) }
+    assert g.enemies.len() == 1
+}
+
+test "there is a limit to her mites, and they are worth nothing" {
+    let g = facing_one(.Mother, 150.0)
+    g.safe = 1000.0
+    g.enemies[0].hatch = 100
+    g.tick(0)
+    assert brood_of(g) == MAX_BROOD
+    g.stats[HEART_CHANCE] = 1.0
+    for i in 1..g.enemies.len() { g.enemies[i].hp = 0.0 }
+    g.tick(0)
+    assert g.score == 0 && g.pickups.len() == 0 && g.enemies.len() == 1
+}

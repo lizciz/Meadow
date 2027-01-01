@@ -259,6 +259,7 @@ priv fn land_hit(mut g: Game, i: u64, base: f32, hits: u32, x: f32, y: f32, dx: 
         g.focus_t = FOCUS_TIME
     }
     lose_health(mut g, i, total, aimed, any_crit, .Always)
+    jolt(mut g, i)
     if g.enemies[i].hp > 0.0 {
         g.say(HIT)
         burst(mut g, e.x, e.y, 3, 0xffffff)
@@ -638,6 +639,7 @@ priv fn pulse_hit(mut g: Game, i: u64, x: f32, y: f32, base: f32) {
         chance -= 1.0
     }
     let armor: f32 = g.armor_of(g.enemies[i])
+    jolt(mut g, i)
     for _ in 0..hits {
         let (damage, crit) = roll_crit(mut g, base, false)
         if crit { g.say(CRIT) }

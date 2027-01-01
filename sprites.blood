@@ -28,9 +28,9 @@ pub fn ink(c: u8, kind: Kind) -> u32 {
         'V' => 0x7d66c9
         'm' => 0xc3c9d1
         'M' => 0x7d8492
-        '1' => match kind { .Slime => 0x3f9a45, .Bat => 0x5b3d91, .Brute => 0xa3315f, .King => 0x2a5f9e, .Mite => 0x9a4a1e, .Boar => 0x6e4426, .Spitter => 0x8f7a1e, .Snail => 0x6f8a2e, .Orc => 0x3a5c30, .Ghost => 0x8fa9c4, .Beetle => 0x3f4c68, .Shaman => 0x3a5c30, .Rhino => 0x5a2320, .GiantBat => 0x3b2766, .Maw => 0x1f5f5a, .Witch => 0x2b2147, .Ironmite => 0x2f4f78, .Drifter => 0x1a6f78 }
-        '2' => match kind { .Slime => 0x6cc551, .Bat => 0x8359c0, .Brute => 0xd64d7f, .King => 0x4f9be0, .Mite => 0xe79b2f, .Boar => 0x9a6840, .Spitter => 0xd6b83c, .Snail => 0xa3c957, .Orc => 0x5e8f4a, .Ghost => 0xb8cfe4, .Beetle => 0x6f82a8, .Shaman => 0x5e8f4a, .Rhino => 0x9c3f35, .GiantBat => 0x6a45a8, .Maw => 0x2f9080, .Witch => 0x4a3a80, .Ironmite => 0x5f8fc4, .Drifter => 0x35b9b4 }
-        '3' => match kind { .Slime => 0xc4f08a, .Bat => 0xb795ea, .Brute => 0xf7a1bd, .King => 0xb8e4ff, .Mite => 0xffd98a, .Boar => 0xe0a58a, .Spitter => 0xf5e79a, .Snail => 0xc79be8, .Orc => 0x8fbf6a, .Ghost => 0xf0f7ff, .Beetle => 0xc3d2ee, .Shaman => 0x8fbf6a, .Rhino => 0xe08a6a, .GiantBat => 0xb795ea, .Maw => 0x8fe0c0, .Witch => 0x8a78c8, .Ironmite => 0xc8e4ff, .Drifter => 0xb8fff0 }
+        '1' => match kind { .Slime => 0x3f9a45, .Bat => 0x5b3d91, .Brute => 0xa3315f, .King => 0x2a5f9e, .Mite => 0x9a4a1e, .Boar => 0x6e4426, .Spitter => 0x8f7a1e, .Snail => 0x6f8a2e, .Orc => 0x3a5c30, .Ghost => 0x8fa9c4, .Beetle => 0x3f4c68, .Shaman => 0x3a5c30, .Rhino => 0x5a2320, .GiantBat => 0x3b2766, .Maw => 0x1f5f5a, .Witch => 0x2b2147, .Ironmite => 0x2f4f78, .Drifter => 0x1a6f78, .Mother => 0x8a3a1e }
+        '2' => match kind { .Slime => 0x6cc551, .Bat => 0x8359c0, .Brute => 0xd64d7f, .King => 0x4f9be0, .Mite => 0xe79b2f, .Boar => 0x9a6840, .Spitter => 0xd6b83c, .Snail => 0xa3c957, .Orc => 0x5e8f4a, .Ghost => 0xb8cfe4, .Beetle => 0x6f82a8, .Shaman => 0x5e8f4a, .Rhino => 0x9c3f35, .GiantBat => 0x6a45a8, .Maw => 0x2f9080, .Witch => 0x4a3a80, .Ironmite => 0x5f8fc4, .Drifter => 0x35b9b4, .Mother => 0xd9822b }
+        '3' => match kind { .Slime => 0xc4f08a, .Bat => 0xb795ea, .Brute => 0xf7a1bd, .King => 0xb8e4ff, .Mite => 0xffd98a, .Boar => 0xe0a58a, .Spitter => 0xf5e79a, .Snail => 0xc79be8, .Orc => 0x8fbf6a, .Ghost => 0xf0f7ff, .Beetle => 0xc3d2ee, .Shaman => 0x8fbf6a, .Rhino => 0xe08a6a, .GiantBat => 0xb795ea, .Maw => 0x8fe0c0, .Witch => 0x8a78c8, .Ironmite => 0xc8e4ff, .Drifter => 0xb8fff0, .Mother => 0xffd98a }
         _ => 0xff00ff
     }
 }
@@ -811,6 +811,33 @@ pub const IRONMITE: str = """
     k1111k11k
     kwknnwknk
     .k.k.k.k.
+    """
+
+pub const MOTHER_W: i32 = 31
+
+/// The broodmother, with eggs on her back.
+pub const MOTHER: str = """
+    ...............................
+    .............kkkkk.............
+    .........kkkkkkkkkkkkk.........
+    ......kkk3333333113322kkk......
+    .....kk331133331ee122222kk.....
+    ....k3331ee13321eh12221122k....
+    ...k33331eh12222112221ee122k...
+    ..k3333321122222222221eh1222k..
+    .kk3322222221122222112112222kk.
+    .k2222112221ee12221ee12222222k.
+    .k2221ee1221eh12221eh12221122k.
+    .k2221eh12221122222112221ee12k.
+    .k22221122222222222222221eh12k.
+    .kk222222www22222222www22112kk.
+    ..k111111wkk11111111wkk11111k..
+    ...k11111wkk11w11w11wkk1111k...
+    ....k11111111kkkkkk1111111k....
+    .....kkkkkkkkkkkkkkkkkkkkk.....
+    ....1k..1k..1k...1k..1k..1k....
+    ....kk..kk..kk...kk..kk..kk....
+    ...kkk.kkk.kkk...kkk.kkk.kkk...
     """
 
 pub const DRIFTER_W: i32 = 15

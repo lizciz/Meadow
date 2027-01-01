@@ -389,6 +389,7 @@ pub fn Game.tick(mut g: Game, keys: u32) {
             run_shots(mut g)
             run_specials(mut g)
             suffer(mut g)
+            run_brood(mut g)
             bury(mut g)
             move_enemies(mut g)
             if g.phase is .Fight { run_boss(mut g) }
@@ -555,6 +556,8 @@ priv fn boss_falls(mut g: Game, e: Enemy) {
 }
 
 priv fn slain(mut g: Game, e: Enemy) {
+    // There is no end to these, so they must not be worth anything.
+    if e.brood { g.say(KILL); burst(mut g, e.x, e.y, 5, e.kind.breed().color); return }
     g.score += e.kind.points() * (if e.champion { 10 } else { 1 })
     if g.score > g.best { g.best = g.score }
     if e.is_boss() { boss_falls(mut g, e); return }
