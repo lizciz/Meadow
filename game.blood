@@ -7,7 +7,7 @@ namespace meadow
 
 /// The version of the game, as major.minor.revision. Raise it with every change players can notice: the revision for
 /// fixes and new numbers, minor for something new. A new version on `main` becomes a release of its own.
-pub const VERSION: str = "0.3.1"
+pub const VERSION: str = "0.4.0"
 
 pub const DT: f32 = 0.016666668
 /// Half the visible world, in world units. Enemies spawn just outside it.
@@ -207,6 +207,10 @@ pub struct Game {
     /// Enemies of this wave that have not appeared yet.
     pub coming: Vec<Batch> = []
     pub spawn_in: f32 = 1.0
+    /// The squad that is coming now and its side, and what the last two waves were about (see `THEMES`).
+    pub squad: u32 = 0
+    pub squad_side: Side = .Left
+    pub themes: [u64; 2] = [1000; 2]
     /// How much slower than usual they come outside surges, whether a surge is on, the side it comes from, and seconds
     /// left of showing that.
     pub calm: f32 = 1.0

@@ -30,7 +30,9 @@ pub struct Breed {
     /// It comes in groups of `group` to `group + more`.
     pub group: u32 = 1
     pub more: u32 = 0
-    /// How often it is picked, compared to the others.
+    /// Most of them alive at once; 0 for no limit.
+    pub most: u32 = 0
+    /// How often it is picked in a mixed wave, compared to the others.
     pub often: f32 = 0.0
     /// How much likelier than a slime it is to drop a heart.
     pub luck: f32 = 1.0
@@ -46,7 +48,7 @@ pub const ENEMIES: [Breed; 16] = [
     Breed { hp: 300.0, damage: 28.0, speed: 24.0, radius: 20.0, armor: 2.0, give: 0.06, points: 50, from: 0, color: 0x4f9be0, boss: true },
     Breed { hp: 5.0, damage: 8.0, speed: 68.0, radius: 3.5, from: 3, cost: 1, group: 6, more: 4, often: 1.5, luck: 0.3, color: 0xe79b2f },
     Breed { hp: 45.0, damage: 30.0, speed: 34.0, radius: 9.0, armor: 1.0, give: 0.5, points: 5, from: 6, cost: 5, often: 2.5, luck: 2.0, color: 0xb07a4a },
-    Breed { hp: 25.0, damage: 15.0, speed: 32.0, radius: 8.0, points: 4, from: 8, cost: 5, often: 2.0, luck: 2.0, color: 0xe0c04a },
+    Breed { hp: 25.0, damage: 15.0, speed: 32.0, radius: 8.0, points: 4, from: 8, cost: 5, most: MAX_SPITTERS, often: 2.0, luck: 2.0, color: 0xe0c04a },
     Breed { hp: 40.0, damage: 15.0, speed: 22.0, radius: 9.0, armor: 3.0, give: 0.5, points: 4, from: 11, cost: 5, often: 1.5, luck: 2.0, color: 0xb06ae0 },
     Breed { hp: 220.0, damage: 38.0, speed: 22.0, radius: 14.0, armor: 7.0, give: 0.15, points: 15, from: 13, cost: 18, often: 1.2, luck: 8.0, color: 0x5e8f4a },
     Breed { hp: 30.0, damage: 25.0, speed: 40.0, radius: 7.0, points: 5, from: 16, cost: 6, often: 2.0, luck: 2.0, color: 0xcfe3f5 },
@@ -146,7 +148,10 @@ pub struct Enemy {
 
 /// Enemies that will appear together. In a `rush` they are part of a surge.
 @derive(Copy)
-pub struct Batch { pub kind: Kind, pub n: u32, pub rush: bool = false }
+pub struct Batch { pub kind: Kind, pub n: u32, pub rush: bool = false
+    /// Batches of one squad come after each other from the same side. 0 for no squad.
+    pub squad: u32 = 0
+}
 
 pub fn Batch.cost(b: Batch) -> u32 { b.kind.breed().cost * b.n }
 
@@ -317,54 +322,149 @@ priv fn debut(wave: u32) -> Option<Kind> {
     .None
 }
 
+/// What a wave is about: about half of it is `main`, a fifth `small`, and the rest one or two of `others`, as far as
+/// they have come yet.
+@derive(Copy)
+pub struct Theme { pub main: Kind, pub others: [Kind; 2], pub small: Kind, pub from: u32 }
+
+pub const THEMES: [Theme; 7] = [
+    // Slime tide. The only one the king's first wave can have, as he is hard enough to learn.
+    Theme { main: .Slime, others: [.Brute, .Brute], small: .Slime, from: 1 }
+    // Night.
+    Theme { main: .Bat, others: [.Ghost, .Ghost], small: .Bat, from: 6 }
+    // Swarm.
+    Theme { main: .Mite, others: [.Bat, .Bat], small: .Slime, from: 6 }
+    // Stampede.
+    Theme { main: .Boar, others: [.Brute, .Brute], small: .Mite, from: 7 }
+    // Siege.
+    Theme { main: .Brute, others: [.Spitter, .Spitter], small: .Mite, from: 9 }
+    // Armory.
+    Theme { main: .Beetle, others: [.Orc, .Orc], small: .Slime, from: 10 }
+    // Swamp.
+    Theme { main: .Snail, others: [.Spitter, .Spitter], small: .Slime, from: 12 }
+]
+/// The theme of a wave with anyone in it, and how often it comes.
+pub const MIXED: u64 = 7
+pub const MIXED_ODDS: f32 = 0.16
+
+/// Seconds a squad takes to come, at least, and how much longer it may be.
+priv const SQUAD_TIME: f32 = 2.5
+priv const SQUAD_MORE: f32 = 2.0
+
+/// Picks what this wave is about: none of the last two.
+priv fn choose_theme(mut g: Game) -> u64 {
+    let left: Vec<u64> = []
+    for i in 0..THEMES.len() { if THEMES[i].from <= g.wave && i != g.themes[0] && i != g.themes[1] { left.push(i) } }
+    let mixed: bool = g.wave > BOSS_EVERY && g.themes[0] != MIXED && g.themes[1] != MIXED && roll(mut g) < MIXED_ODDS
+    let theme: u64 = if mixed { MIXED } else if left.len() > 0 { left[roll_index(mut g, left.len())] } else { 0 }
+    g.themes = [g.themes[1], theme]
+    theme
+}
+
 /// Buys one group of `kind` with what is left of the budget.
-priv fn buy(mut g: Game, kind: Kind, left: u32) -> u32 {
+priv fn buy(mut g: Game, kind: Kind, left: u32, squad: u32) -> u32 {
     let b: Breed = kind.breed()
     let n: u32 = b.group + (if b.more > 0 { (roll(mut g) * (b.more + 1).to_f32()).to_u32() } else { 0 })
     let n: u32 = std.num.min(n, left / b.cost)
-    g.coming.push(Batch { kind, n })
+    g.coming.push(Batch { kind, n, squad })
     n * b.cost
+}
+
+/// Spends about `money` on `kind`, in squads, as long as there is enough for a whole group. Returns what it cost.
+priv fn hire(mut g: Game, kind: Kind, money: u32, mut squad: u32) -> u32 {
+    let b: Breed = kind.breed()
+    // Kinds that have to wait for each other would make the wave drag on.
+    let left: u32 = if b.most > 0 { std.num.min(money, b.most * 3 * b.cost) } else { money }
+    let spent: u32 = 0
+    while left >= b.cost * b.group {
+        squad += 1
+        // It counts in time, so that squads are as long in late waves, where everyone comes faster.
+        let size: f32 = (SQUAD_TIME + SQUAD_MORE * roll(mut g)) * 2.0 / spawn_gap(g.wave)
+        let got: u32 = 0
+        while left >= b.cost * b.group && (got == 0 || (got + b.cost * b.group).to_f32() <= size) {
+            let cost: u32 = buy(mut g, kind, left, squad)
+            got += cost
+            left -= cost
+        }
+        spent += got
+    }
+    spent
 }
 
 /// Most of a wave's budget that goes to a kind that is new. Ten orcs at once is no way to meet your first.
 pub const DEBUT_MOST: u32 = 84
 
-/// Decides who comes in this wave. When a kind is new, it is only that one and small fry, so you can
-/// learn it.
+/// Decides who comes in this wave. When a kind is new, it is only that one and one or two kinds of small fry, so you
+/// can learn it. Otherwise the wave has a theme.
 pub fn plan_wave(mut g: Game) {
     let left: u32 = wave_budget(g.wave)
     g.coming = []
-    let new: Option<Kind> = debut(g.wave)
-    if new is .Some(kind) {
-        let part: u32 = std.num.min(DEBUT_MOST, left * 3 / 5)
-        while part >= kind.breed().cost * kind.breed().group {
-            let spent: u32 = buy(mut g, kind, part)
-            part -= spent
-            left -= spent
+    let squads: u32 = 0
+    let small: Kind = .Slime
+    if debut(g.wave) is .Some(kind) {
+        left -= hire(mut g, kind, std.num.min(DEBUT_MOST, left * 3 / 5), mut squads)
+        let fry: Vec<Kind> = []
+        for k in [Kind.Slime, Kind.Bat, Kind.Mite] { if k.breed().from <= g.wave && k != kind { fry.push(k) } }
+        small = fry[roll_index(mut g, fry.len())]
+        let other: Kind = fry[roll_index(mut g, fry.len())]
+        left -= hire(mut g, other, left / 2, mut squads)
+    } else {
+        let at: u64 = choose_theme(mut g)
+        if at == MIXED { left -= mix(mut g, left, mut squads) } else {
+            let t: Theme = THEMES[at]
+            let all: f32 = left.to_f32()
+            if t.small.breed().from <= g.wave { small = t.small }
+            let more: f32 = all * (0.25 + 0.1 * roll(mut g))
+            let (a, b): (Kind, Kind) = (t.others[0], t.others[1])
+            let (has_a, has_b): (bool, bool) = (a.breed().from <= g.wave, b.breed().from <= g.wave && b != a)
+            // With both, one gets more than the other, and sometimes everything.
+            let part: f32 = if !has_a { 0.0 } else if !has_b { 1.0 } else { std.f32.clamp(roll(mut g) * 1.4 - 0.2, 0.0, 1.0) }
+            if has_a { left -= hire(mut g, a, (more * part).to_u32(), mut squads) }
+            if has_b { left -= hire(mut g, b, (more * (1.0 - part)).to_u32(), mut squads) }
+            // What the others leave goes to the main kind.
+            let fry: u32 = (all * (0.15 + 0.1 * roll(mut g))).to_u32()
+            left -= hire(mut g, t.main, left - std.num.min(left, fry), mut squads)
         }
     }
+    left -= hire(mut g, small, left, mut squads)
+    // Not enough for a whole group of mites.
+    if left >= small.breed().cost { squads += 1; let _ = buy(mut g, small, left, squads) }
+    shuffle_squads(mut g, squads)
+    plan_surges(mut g)
+    plan_champion(mut g)
+}
+
+/// A bit of everyone, each group by itself. Returns what it cost.
+priv fn mix(mut g: Game, money: u32, mut squad: u32) -> u32 {
+    let left: u32 = money
     loop {
         let total: f32 = 0.0
-        for k in KINDS { total += pull(k, g.wave, left, new.is_some()) }
-        if total <= 0.0 { break }
+        for k in KINDS { total += pull(k, g.wave, left) }
+        if total <= 0.0 { return money - left }
         let at: f32 = roll(mut g) * total
         let kind: Kind = .Slime
         for k in KINDS {
-            let p: f32 = pull(k, g.wave, left, new.is_some())
+            let p: f32 = pull(k, g.wave, left)
             if at >= 0.0 && p > 0.0 { kind = k }
             at -= p
         }
-        left -= buy(mut g, kind, left)
+        squad += 1
+        left -= buy(mut g, kind, left, squad)
     }
-    // Shuffle, so they come mixed.
-    for i in 1..g.coming.len() {
+}
+
+/// Puts the squads in random order, each of them still in one piece.
+priv fn shuffle_squads(mut g: Game, n: u32) {
+    let order: Vec<u32> = []
+    for k in 0..n { order.push(k + 1) }
+    for i in 1..order.len() {
         let j: u64 = roll_index(mut g, i + 1)
-        let b: Batch = g.coming[i]
-        g.coming[i] = g.coming[j]
-        g.coming[j] = b
+        let k: u32 = order[i]
+        order[i] = order[j]
+        order[j] = k
     }
-    plan_surges(mut g)
-    plan_champion(mut g)
+    let old: Vec<Batch> = std.mem.take(mut g.coming)
+    for k in order { for b in old { if b.squad == k { g.coming.push(b) } } }
 }
 
 /// Surges in a wave: none at first, so you can find your feet, and none beside a boss.
@@ -414,10 +514,10 @@ priv fn plan_surges(mut g: Game) {
     if rushed < total { g.calm = (total - rushed / SURGE_PACE) / (total - rushed) }
 }
 
-/// How likely `k` is to be bought next; 0 if it can't be.
-priv fn pull(k: Kind, wave: u32, left: u32, only_small: bool) -> f32 {
+/// How likely `k` is to be bought next in a mixed wave; 0 if it can't be.
+priv fn pull(k: Kind, wave: u32, left: u32) -> f32 {
     let b: Breed = k.breed()
-    if wave < b.from || b.cost * b.group > left || (only_small && b.cost > 2) { return 0.0 }
+    if wave < b.from || b.often <= 0.0 || b.cost * b.group > left { return 0.0 }
     // Slimes make room for the others over time, and those with a real attack come more and more.
     if k is .Slime { std.f32.max(2.0, b.often - wave.to_f32() * 0.25) } else if b.cost >= 5 { b.often * (1.0 + (wave - b.from).to_f32() * 0.06) } else { b.often }
 }
@@ -431,11 +531,14 @@ pub fn Game.to_come(g: Game) -> u32 {
 
 /// The next batch that may appear now.
 priv fn next_batch(g: Game) -> Option<u64> {
-    let spitters: u32 = 0
-    for e in g.enemies { if e.kind is .Spitter { spitters += 1 } }
     for i in 0..g.coming.len() {
         let b: Batch = g.coming[i]
-        if b.kind is .Spitter && spitters >= MAX_SPITTERS { continue }
+        let most: u32 = b.kind.breed().most
+        if most > 0 {
+            let n: u32 = 0
+            for e in g.enemies { if e.kind == b.kind { n += 1 } }
+            if n + b.n > most { continue }
+        }
         if g.enemies.len() + b.n.to_u64() <= MAX_ENEMIES { return .Some(i) }
     }
     .None
@@ -469,7 +572,8 @@ pub fn spawn(mut g: Game) {
     let left: u64 = g.coming.len() - 1
     g.coming.truncate(left)
     g.spawn_in = g.wait_after(b)
-    let side: Side = if b.rush && roll(mut g) < 0.85 { g.surge_side } else { edge_side(mut g) }
+    if b.squad == 0 || b.squad != g.squad { g.squad = b.squad; g.squad_side = edge_side(mut g) }
+    let side: Side = if b.rush && roll(mut g) < 0.85 { g.surge_side } else { g.squad_side }
     let (x, y) = edge_at(mut g, side)
     if b.kind is .Mite { g.say(CHITTER) }
     for _ in 0..b.n {

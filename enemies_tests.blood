@@ -170,6 +170,46 @@ test "a wave spends its budget, and only on kinds that come by then" (seed: u64)
     }
 }
 
+test "a wave has a theme: few kinds, in squads, and never one of the last two" (seed: u64) {
+    let g = begun(seed.to_u32() + 1)
+    let same: u32 = 0
+    let pairs: u32 = 0
+    for w in 1u32..60 {
+        g.wave = w
+        let before: [u64; 2] = g.themes
+        plan_wave(mut g)
+        // The first wave of a new kind has no theme.
+        let chose: bool = g.themes[0] != before[0] || g.themes[1] != before[1]
+        let themed: bool = !chose || g.themes[1] != MIXED
+        if w > 12 && chose { assert g.themes[1] != before[0] && g.themes[1] != before[1] }
+        let kinds: Vec<Kind> = []
+        let done: Vec<u32> = []
+        for i in 0..g.coming.len() {
+            let b: Batch = g.coming[i]
+            if !kinds.contains(b.kind) { kinds.push(b.kind) }
+            assert b.squad > 0 && !done.contains(b.squad)
+            if i + 1 == g.coming.len() { continue }
+            let next: Batch = g.coming[i + 1]
+            if next.squad != b.squad { done.push(b.squad) } else { assert next.kind == b.kind }
+            if themed { pairs += 1; if next.kind == b.kind { same += 1 } }
+        }
+        if themed { assert kinds.len() <= 4 }
+    }
+    assert same * 10 > pairs * 6
+}
+
+test "a squad comes from one side" {
+    let g = facing_one(.Slime, 180.0)
+    g.enemies = []
+    g.coming = []
+    for _ in 0..12 { g.coming.push(Batch { kind: .Slime, n: 1, squad: 3 }) }
+    for _ in 0..12 { g.spawn_in = 0.0; spawn(mut g) }
+    assert g.enemies.len() == 12
+    for e in g.enemies {
+        assert match g.squad_side { .Left => e.x < 0.0 - VIEW_W, .Right => e.x > VIEW_W, .Top => e.y < 0.0 - VIEW_H, .Bottom => e.y > VIEW_H }
+    }
+}
+
 test "surges leave calm before, between and after them, and take no longer than an even wave" (seed: u64) {
     let g = begun(seed.to_u32() + 1)
     for w in 1u32..40 {
