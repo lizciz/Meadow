@@ -343,6 +343,13 @@ priv fn draw_bolt(mut px: [u32], b: Bolt, cam: Cam, ticks: u32) {
     let y1: f32 = cam.sy(b.y1).to_f32() - 6.0
     let long: f32 = std.f32.max(1.0, length(x1 - x0, y1 - y0))
     let bends: i32 = std.f32.min(30.0, 2.0 + long / 9.0).to_i32()
+    // An arrow touches what it strikes, which leaves hardly any way to go: a flash shows where it starts.
+    if long < 18.0 {
+        let arm: i32 = if b.life > BOLT_TIME * 0.5 { 7 } else { 4 }
+        oval(mut px, x0.to_i32(), y0.to_i32(), arm, arm, 0x4d9bff, 110)
+        rect(mut px, x0.to_i32() - arm, y0.to_i32(), arm * 2 + 1, 1, 0xffffff)
+        rect(mut px, x0.to_i32(), y0.to_i32() - arm, 1, arm * 2 + 1, 0xffffff)
+    }
     let px0: f32 = x0
     let py0: f32 = y0
     for k in 1..bends + 1 {

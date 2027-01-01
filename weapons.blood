@@ -237,8 +237,8 @@ pub fn roll_crit(mut g: Game, base: f32, sure: bool) -> (f32, bool) {
 }
 
 /// One attack landing on enemy `i`: damage for each of `hits`, a push towards (`dx`, `dy`), and whatever
-/// your powers add.
-priv fn land_hit(mut g: Game, i: u64, base: f32, hits: u32, dx: f32, dy: f32, sure: bool) {
+/// your powers add. It came from (`x`, `y`): you, an arrow, or the middle of an explosion.
+priv fn land_hit(mut g: Game, i: u64, base: f32, hits: u32, x: f32, y: f32, dx: f32, dy: f32, sure: bool) {
     let e: Enemy = g.enemies[i]
     let total: f32 = 0.0
     let aimed: f32 = 0.0
@@ -263,7 +263,7 @@ priv fn land_hit(mut g: Game, i: u64, base: f32, hits: u32, dx: f32, dy: f32, su
         g.say(HIT)
         burst(mut g, e.x, e.y, 3, 0xffffff)
     }
-    for _ in 0..hits { afflict(mut g, i, 1.0) }
+    for _ in 0..hits { afflict_from(mut g, i, 1.0, x, y) }
 }
 
 /// The knight's swing: everything inside the arc is hit at once.
@@ -288,11 +288,12 @@ priv fn strike(mut g: Game, range: f32) {
     }
     if struck.len() == 0 { return }
     let base: f32 = g.damage() * (1.0 + g.stat(CLEAVE) * std.num.min(MOST_CLEAVE, struck.len() - 1).to_f32())
+    let (hx, hy): (f32, f32) = (g.x, g.y)
     for i in struck {
         let dx: f32 = g.enemies[i].x - g.x
         let dy: f32 = g.enemies[i].y - g.y
         let d: f32 = std.f32.max(length(dx, dy), 0.01)
-        land_hit(mut g, i, base, 1 + turns, dx / d, dy / d, false)
+        land_hit(mut g, i, base, 1 + turns, hx, hy, dx / d, dy / d, false)
     }
 }
 
@@ -326,7 +327,7 @@ priv fn fly_wave(mut g: Game, mut s: Shot) -> bool {
         let near: bool = std.f32.abs(dx * ux + dy * uy) < r + 6.0 && std.f32.abs(dx * uy - dy * ux) < r + WAVE_HALF
         if !near || e.waved >= s.wave || !g.can_hit(e) { continue }
         g.enemies[i].waved = s.wave
-        land_hit(mut g, i, g.damage(), 1, ux, uy, false)
+        land_hit(mut g, i, g.damage(), 1, s.x, s.y, ux, uy, false)
     }
     s.left -= speed * DT
     s.left <= 0.0
@@ -369,7 +370,8 @@ priv fn stab(mut g: Game, range: f32) {
         let e: Enemy = g.enemies[i]
         if !g.can_hit(e) || !g.in_line(e, range) { continue }
         any = true
-        land_hit(mut g, i, g.stab_damage(e), 1, g.aim_x, g.aim_y, sure)
+        let (x, y, ax, ay): (f32, f32, f32, f32) = (g.x, g.y, g.aim_x, g.aim_y)
+        land_hit(mut g, i, g.stab_damage(e), 1, x, y, ax, ay, sure)
     }
     if any { add_combo(mut g) }
 }
@@ -505,7 +507,7 @@ priv fn fly_arrow(mut g: Game, mut s: Shot) -> bool {
             if knows(s, e.id) { continue }
             s.seen = [e.id, s.seen[0], s.seen[1], s.seen[2]]
             let base: f32 = if knife { g.stab_damage(e) } else { g.damage() }
-            land_hit(mut g, j, base * s.power, 1, s.vx / speed, s.vy / speed, s.sure)
+            land_hit(mut g, j, base * s.power, 1, s.x, s.y, s.vx / speed, s.vy / speed, s.sure)
             if knife && s.fresh { add_combo(mut g) }
             s.fresh = false
             if s.splits { s.splits = false; split(mut g, s) }
@@ -616,7 +618,7 @@ priv fn drift(mut g: Game, mut s: Shot) -> bool {
             g.enemies[i].x += dx / d * step
             g.enemies[i].y += dy / d * step
         }
-        if pulse { pulse_hit(mut g, i, g.damage() * s.power * (1.0 + (g.stat(EDGE_POWER) - 1.0) * gap / reach)) }
+        if pulse { pulse_hit(mut g, i, s.x, s.y, g.damage() * s.power * (1.0 + (g.stat(EDGE_POWER) - 1.0) * gap / reach)) }
     }
     if g.has(SP_LIGHTNING) {
         s.hang -= DT
@@ -626,9 +628,9 @@ priv fn drift(mut g: Game, mut s: Shot) -> bool {
     s.left <= 0.0
 }
 
-/// One pulse on enemy `i`. Armor counts as against one whole hit, of which the pulse is a share: taken off every small
+/// One pulse on enemy `i` from an orb at (`x`, `y`). Armor counts as against one whole hit, of which the pulse is a share: taken off every small
 /// pulse it would stop nearly all. No push, or it would shove everyone out of its own reach.
-priv fn pulse_hit(mut g: Game, i: u64, base: f32) {
+priv fn pulse_hit(mut g: Game, i: u64, x: f32, y: f32, base: f32) {
     let hits: u32 = 1
     let chance: f32 = g.stat(ECHO_CHANCE)
     while chance > 0.0 {
@@ -640,7 +642,7 @@ priv fn pulse_hit(mut g: Game, i: u64, base: f32) {
         let (damage, crit) = roll_crit(mut g, base, false)
         if crit { g.say(CRIT) }
         lose_health(mut g, i, past_armor(damage, armor) * CHAOS_SHARE, damage * CHAOS_SHARE, crit, .Always)
-        afflict(mut g, i, CHAOS_SHARE)
+        afflict_from(mut g, i, CHAOS_SHARE, x, y)
     }
 }
 
@@ -671,6 +673,6 @@ pub fn explode(mut g: Game, s: Shot) {
         let gap: f32 = std.f32.max(0.0, d - e.radius() - ORB_RADIUS)
         if !g.can_hit(e) || gap > size { continue }
         let share: f32 = 1.0 + (g.stat(EDGE_POWER) - 1.0) * gap / size
-        land_hit(mut g, i, g.damage() * s.power * share, 1, dx / d, dy / d, false)
+        land_hit(mut g, i, g.damage() * s.power * share, 1, s.x, s.y, dx / d, dy / d, false)
     }
 }

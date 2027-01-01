@@ -469,3 +469,23 @@ test "chaos orbs and explosions for orbs exclude each other" {
         assert !g.may_get(SP_CHAOS)
     }
 }
+
+test "lightning starts at the arrow, knife or explosion that hit, but at the hero for a sword" {
+    for c in [0u64, 1, 2, 3] {
+        for special in [SP_LIGHTNING, SP_KNIFE] {
+            if special == SP_KNIFE && c != 3 { continue }
+            let far: f32 = match c { 0 => 30.0, 3 if special == SP_LIGHTNING => 30.0, _ => 80.0 }
+            let g = having(c, special, far)
+            g.owned[SP_LIGHTNING] = true
+            g.stats[ZAP_CHANCE] = 1.0
+            g.enemies[0].hp = 10000.0
+            g.aim = 0.0
+            g.aim_x = 1.0
+            g.aim_y = 0.0
+            let n: u32 = 0
+            while g.bolts.len() == 0 { g.tick(0); n += 1; assert n < 200 }
+            let start: f32 = length(g.bolts[0].x0 - g.x, g.bolts[0].y0 - g.y)
+            assert if far < 40.0 { start < 1.0 } else { start > 40.0 }
+        }
+    }
+}

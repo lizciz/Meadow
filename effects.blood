@@ -76,8 +76,14 @@ pub fn Game.owns(g: Game, s: Source) -> bool {
         .Sword | .Bow | .Staff | .Dagger => g.weapon == s }
 }
 
-/// Everything a hit on enemy `i` brings along. `odds` scales all the chances: 1 for your weapon.
+/// Everything a hit by your own hand on enemy `i` brings along. `odds` scales all the chances: 1 for your weapon.
 pub fn afflict(mut g: Game, i: u64, odds: f32) {
+    let (x, y): (f32, f32) = (g.x, g.y)
+    afflict_from(mut g, i, odds, x, y)
+}
+
+/// The same for a hit that came from (`x`, `y`), such as an arrow. Lightning starts there.
+pub fn afflict_from(mut g: Game, i: u64, odds: f32, x: f32, y: f32) {
     if g.has(SP_BURN) && roll(mut g) < g.stat(BURN_CHANCE) * odds {
         if g.has(SP_COMBUST) && g.enemies[i].poison >= 3.0 { combust(mut g, i) }
         ignite(mut g, i)
@@ -87,7 +93,7 @@ pub fn afflict(mut g: Game, i: u64, odds: f32) {
         // Past 100%, every hit is certain to call lightning and may call it again.
         let chance: f32 = g.stat(ZAP_CHANCE) * odds
         while chance > 0.0 {
-            if roll(mut g) < chance { call_lightning(mut g, i) }
+            if roll(mut g) < chance { call_lightning(mut g, i, x, y) }
             chance -= 1.0
         }
     }
@@ -194,14 +200,13 @@ priv fn next_target(g: Game, from: u64, visits: [u32], most: u32) -> Option<u64>
     at
 }
 
-/// Sends out every bolt. The first strikes the enemy you hit, the others start at enemies around it.
-priv fn call_lightning(mut g: Game, i: u64) {
+/// Sends out every bolt from (`x`, `y`). The first strikes the enemy you hit, the others start at enemies around it.
+priv fn call_lightning(mut g: Game, i: u64, x: f32, y: f32) {
     let started: Vec<u32> = Vec.filled(g.enemies.len(), 0)
     started[i] = 1
     let start: u64 = i
     for _ in 0..whole(g.stat(ZAP_BOLTS)) {
         if g.zaps >= MAX_ZAPS { return }
-        let (x, y): (f32, f32) = (g.x, g.y)
         zap(mut g, start, x, y)
         start = next_target(g, i, started.view_of(), 1) ?? i
         started[start] = 1
