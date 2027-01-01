@@ -4,12 +4,17 @@ Made 2027-01-01. It pulled far too hard. Now you cast one slow orb, 35% as often
 hits or at the end of its way, pulls at a third of the old strength for 0.6 s and explodes. Every orb upgrade makes it
 bigger and stronger instead of adding orbs. There are no limits on that, on purpose.
 
-**To tune after playing:** the 35% (`SINGULAR_HASTE` in `specials.blood`) was a first guess, and the bots say it is too low.
+**After the first try** the slow casting and flight felt good, but it was too weak. So it now pulls twice as far (140 px), for
+1.25 s instead of 0.6, and hardest close by: 100 px/s in the middle and 30 at the edge, instead of 45 everywhere. That took
+the bots' mean from wave 14.5 to about 17.5. With 1.0 or 1.5 s it was the same. A mage who picks freely gets to 21.9, so if it
+still feels weak, it lacks damage more than pull.
+
+**Measured with the first version:** the 35% (`SINGULAR_HASTE` in `specials.blood`) was a first guess, and the bots say it is too low.
 80 mage runs per row, each given Singularity by the first boss:
 
 | Attack speed left | Middle run ends at wave | Mean | Runs reaching 31 | Runs over by wave 10 |
 |---|---|---|---|---|
-| **35%, as built** | 15 | 14.5 | 6 | 28 |
+| **35%** | 15 | 14.5 | 6 | 28 |
 | 50% | 15 | 17.4 | 12 | 24 |
 | 70% | 22 | 20.3 | 18 | 18 |
 | 100% | 28 | 23.6 | 34 | 14 |

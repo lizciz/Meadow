@@ -103,13 +103,15 @@ pub const FOCUS_TIME: f32 = 3.0
 pub const MOST_FOCUS: u32 = 5
 pub const HEAVY_POWER: f32 = 3.0
 pub const ORBIT_RADIUS: f32 = 34.0
-pub const HANG_TIME: f32 = 0.6
+pub const HANG_TIME: f32 = 1.25
 /// Singularity: the share of your attack speed and of an orb's speed that is left, how much harder a stopped orb pulls
-/// than others do in flight and how much farther, and how much bigger every orb beyond the first makes the only one.
+/// in its middle than others do in flight, how much of that is left at the edge, how much farther it pulls, and how much
+/// bigger every orb beyond the first makes the only one.
 pub const SINGULAR_HASTE: f32 = 0.35
 pub const SINGULAR_PACE: f32 = 0.5
-pub const SINGULAR_PULL: f32 = 1.8
-pub const SINGULAR_REACH: f32 = 1.4
+pub const SINGULAR_PULL: f32 = 4.0
+pub const SINGULAR_EDGE: f32 = 0.3
+pub const SINGULAR_REACH: f32 = 2.8
 pub const SINGULAR_GROWTH: f32 = 0.25
 pub const SURE_STABS: u32 = 5
 pub const BLEED_TIME: f32 = 5.0

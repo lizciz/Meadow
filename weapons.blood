@@ -570,7 +570,9 @@ priv fn fly_orb(mut g: Game, mut s: Shot) -> bool {
         let dy: f32 = s.y - e.y
         let d: f32 = length(dx, dy)
         if s.round > 0 || !g.can_hit(e) || d > reach || d < 1.0 { continue }
-        let step: f32 = std.f32.min(d, pull * e.give() * DT)
+        // A singularity pulls hardest close by.
+        let share: f32 = if hanging { 1.0 + (SINGULAR_EDGE - 1.0) * d / reach } else { 1.0 }
+        let step: f32 = std.f32.min(d, pull * share * e.give() * DT)
         g.enemies[i].x += dx / d * step
         g.enemies[i].y += dy / d * step
     }

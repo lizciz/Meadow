@@ -178,27 +178,29 @@ priv fn singular(size: f32) -> Game {
     g
 }
 
-test "a singularity stops at the first enemy, pulls, then explodes" {
+test "a singularity stops at the first enemy, pulls those close by hardest, then explodes" {
     let g = singular(1.0)
-    put_enemy(mut g, .Slime, 60.0, 45.0)
+    put_enemy(mut g, .Slime, 42.0, 60.0)
+    put_enemy(mut g, .Slime, 42.0, 120.0)
     // Nobody is dragged along in flight.
-    while g.shots[0].hang == 0.0 { assert g.enemies[1].y == 45.0; run_shots(mut g) }
+    while g.shots[0].hang == 0.0 { assert g.enemies[1].y == 60.0; run_shots(mut g) }
     let x: f32 = g.shots[0].x
     for _ in 0..20 { run_shots(mut g) }
     assert g.enemies[0].hp == 60.0 && g.shots[0].hang > 0.0 && g.shots[0].x == x
-    for _ in 0..30 { run_shots(mut g) }
-    // 45 a second for 0.6 seconds.
-    assert g.shots.len() == 0 && g.enemies[0].hp < 60.0 && g.enemies[1].y < 25.0 && g.enemies[1].y > 14.0
+    let (near, far): (f32, f32) = (60.0 - g.enemies[1].y, 120.0 - g.enemies[2].y)
+    assert far > 8.0 && near > far * 1.5
+    for _ in 0..60 { run_shots(mut g) }
+    assert g.shots.len() == 0 && g.enemies[0].hp < 60.0
 }
 
 test "a singularity that hits nobody stops and explodes at the end of its way" {
     let g = having(2, SP_SINGULARITY, 60.0)
     g.shots.push(Shot { kind: .Orb, x: 0.0, y: 200.0, vx: 55.0, left: 20.0 })
-    let n: u32 = 0
-    while g.shots.len() > 0 && g.shots[0].hang == 0.0 { run_shots(mut g); n += 1 }
+    while g.shots.len() > 0 && g.shots[0].hang == 0.0 { run_shots(mut g) }
     assert g.shots.len() == 1 && std.f32.abs(g.shots[0].x - 20.0) < 2.0
+    let n: u32 = 0
     while g.shots.len() > 0 && g.shots[0].kind is .Orb { run_shots(mut g); n += 1 }
-    assert g.booms.len() == 1 && n < 70
+    assert g.booms.len() == 1 && std.f32.abs(n.to_f32() * DT - HANG_TIME) < 0.05
 }
 
 test "a singularity casts one slow orb and rarely, and more orbs make it bigger" {
@@ -224,14 +226,14 @@ test "a bigger singularity pulls harder and farther, hurts more and echoes as bi
     for k in 0u64..2 {
         let g = singular(1.0 + k.to_f32())
         g.stats[ECHO_CHANCE] = 1.0
-        put_enemy(mut g, .Slime, 50.0, 60.0)
-        put_enemy(mut g, .Slime, 50.0, -100.0)
+        put_enemy(mut g, .Slime, 50.0, 130.0)
+        put_enemy(mut g, .Slime, 50.0, -200.0)
         while !(g.shots[0].kind is .Echo) { run_shots(mut g) }
-        moved[k] = 60.0 - g.enemies[1].y
+        moved[k] = 130.0 - g.enemies[1].y
         hurt[k] = 60.0 - g.enemies[0].hp
         assert g.shots.len() == 1 && g.shots[0].size == 1.0 + k.to_f32() && g.shots[0].power == g.shots[0].size
         // Only the big one reaches that far.
-        assert (g.enemies[2].y > -99.0) == (k == 1)
+        assert (g.enemies[2].y > -199.0) == (k == 1)
     }
     assert moved[1] > moved[0] && hurt[1] > hurt[0] * 1.5
 }
