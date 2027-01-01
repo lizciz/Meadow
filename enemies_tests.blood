@@ -284,3 +284,15 @@ test "mites come together, and never more than a handful of spitters live at onc
     for _ in 0..60 { g.spawn_in = 0.0; g.tick(0) }
     assert g.enemies.len() == MAX_SPITTERS.to_u64() && g.to_come() == 12
 }
+
+test "the shell of an armored mite stops small hits, and fire goes around it" {
+    let g = facing_one(.Ironmite, 100.0)
+    wound(mut g, 0, 5.0, false, .Always)
+    assert g.enemies[0].hp == 8.0 - 5.0 * LEAST_PAIN
+    wound(mut g, 0, 5.0, false, .Burn)
+    assert g.enemies[0].hp == 3.0 - 5.0 * LEAST_PAIN
+    // A strong hit breaks a fresh one at once.
+    put_enemy(mut g, .Ironmite, 120.0, 0.0)
+    wound(mut g, 1, 13.0, false, .Always)
+    assert g.enemies[1].hp == 0.0
+}

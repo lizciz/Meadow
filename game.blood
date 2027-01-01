@@ -561,7 +561,7 @@ priv fn slain(mut g: Game, e: Enemy) {
     if e.champion { champion_falls(mut g, e) }
     let b: Breed = e.kind.breed()
     let big: bool = e.radius() > 10.0
-    burst(mut g, e.x, e.y, if big { 26 } else if e.kind is .Mite { 5 } else { 10 }, b.color)
+    burst(mut g, e.x, e.y, if big { 26 } else if e.kind is .Mite | .Ironmite { 5 } else { 10 }, b.color)
     g.say(if big { BIG_KILL } else { KILL })
     // The big ones are worth the trouble.
     let luck: f32 = g.stat(HEART_CHANCE) * b.luck * scarcity(g.wave)

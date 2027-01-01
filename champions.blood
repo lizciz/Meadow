@@ -27,8 +27,8 @@ pub fn champion_wave(mut g: Game, from: u32) -> u32 {
     if is_boss_wave(wave) { wave + 1 } else { wave }
 }
 
-/// Mites come in crowds and ghosts can't be seen, so neither makes a good champion.
-pub fn Kind.may_be_champion(k: Kind) -> bool { !k.is_boss() && !(k is .Mite | .Ghost) }
+/// Mites of both sorts come in crowds and ghosts can't be seen, so none of them makes a good champion.
+pub fn Kind.may_be_champion(k: Kind) -> bool { !k.is_boss() && !(k is .Mite | .Ironmite | .Ghost) }
 
 /// Decides whether this wave has a champion, of a kind you have met before.
 pub fn plan_champion(mut g: Game) {

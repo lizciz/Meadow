@@ -513,6 +513,7 @@ priv fn draw_enemy(mut px: [u32], e: Enemy, x: i32, y: i32, flip: bool) {
             stamp(mut px, e, x, y, art, -8, -19 + bob, Look { w: BAT_W, kind: e.kind, gold, flat })
         }
         .Mite => stamp(mut px, e, x, y, MITE, -3, -5 - (e.t * 16.0).to_i32() % 2, Look { w: MITE_W, kind: e.kind, gold, flat })
+        .Ironmite => stamp(mut px, e, x, y, IRONMITE, -4, -7 - (e.t * 14.0).to_i32() % 2, Look { w: IRONMITE_W, kind: e.kind, gold, flat })
         .Boar => {
             // Shaking before the charge, hooves drumming during it.
             let shake: i32 = if e.stage is .WindUp { (e.left * 40.0).to_i32() % 2 * 2 - 1 } else { 0 }
@@ -972,7 +973,7 @@ pub fn draw(g: Game, mut px: [u32]) {
         let e: Enemy = g.enemies[at]
         let x: i32 = cam.sx(e.x)
         let y: i32 = cam.sy(e.y)
-        let r: i32 = match e.kind { .King => 19, .Witch => 11, .Maw => 23, .GiantBat => 15, .Rhino => 24, .Shaman => 17, .Brute => 13, .Mite => 3, .Boar | .Snail => 9, .Orc => 11, .Spitter | .Beetle => 8, _ => 6 }
+        let r: i32 = match e.kind { .King => 19, .Witch => 11, .Maw => 23, .GiantBat => 15, .Rhino => 24, .Shaman => 17, .Brute => 13, .Mite => 3, .Boar | .Snail => 9, .Orc => 11, .Spitter | .Beetle => 8, .Ironmite => 4, _ => 6 }
         let r: i32 = (r.to_f32() * e.size).to_i32()
         if e.champion { draw_glory(mut px, e, x, y) }
         if !e.hidden() && !(e.kind is .Maw && g.boss.sunk) { oval(mut px, x, y, r, r / 2, 0x10261f, 90) }
