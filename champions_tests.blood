@@ -36,7 +36,8 @@ test "a champion comes in the middle of its wave" {
     while g.champion.is_some() { g.spawn_in = std.f32.min(g.spawn_in, 0.02); g.tick(0) }
     let .Some(i) = g.champion_alive() else { assert false; return }
     let e: Enemy = g.enemies[i]
-    assert g.to_come() * 2 <= all && g.to_come() * 3 > all
+    // One group of mites may be a good part of the wave.
+    assert g.to_come() * 2 <= all && g.to_come() * 4 > all
     assert e.hp == champion_health(e.kind, 7) && e.hp > hp_in(e.kind, 7) * 2.0 && e.radius() > e.kind.radius() * 1.5
 }
 

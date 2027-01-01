@@ -82,7 +82,8 @@ priv fn steer_bot(g: Game) -> u32 {
             let y: f32 = g.y + dy / d * ahead
             for e in g.enemies {
                 if e.is_boss() && g.boss.away() { continue }
-                let gap: f32 = length(e.x - x, e.y - y) - e.radius() - 5.0
+                // A drifter is soon somewhere else.
+                let gap: f32 = length(e.x + e.vx * 0.3 - x, e.y + e.vy * 0.3 - y) - e.radius() - 5.0
                 if gap < shy && !e.hidden() { bad += 1.5 * (1.0 - std.f32.max(gap, 0.0) / shy) + (if gap < 3.0 { 1.5 } else { 0.0 }) }
                 if e.kind is .Orc && e.stage is .WindUp && length(e.to_x - x, e.to_y - y) < e.hammer_radius() + 4.0 { bad += 6.0 }
                 if e.stage is .WindUp | .Strike && e.lane() is .Some((long, half)) {

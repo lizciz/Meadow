@@ -296,3 +296,45 @@ test "the shell of an armored mite stops small hits, and fire goes around it" {
     wound(mut g, 1, 13.0, false, .Always)
     assert g.enemies[1].hp == 0.0
 }
+
+test "a drifter gets faster and faster, and a step aside makes it overshoot" {
+    let g = facing_one(.Drifter, 150.0)
+    run(mut g, 0, 30)
+    let slow: f32 = 0.0 - g.enemies[0].vx
+    run(mut g, 0, 40)
+    assert slow > 20.0 && 0.0 - g.enemies[0].vx > slow * 1.8
+    // Out of its way, just before it gets here.
+    let n: u32 = 0
+    while g.enemies[0].x > 35.0 { g.tick(0); n += 1; assert n < 200 }
+    g.y = 30.0
+    n = 0
+    while g.enemies[0].x > -40.0 { g.tick(0); n += 1; assert n < 200 && g.hp == 100.0 }
+    // It comes back, though.
+    run(mut g, 0, 400)
+    assert g.hp < 100.0
+}
+
+test "a hit throws a drifter much further than a slime" {
+    let moved: [f32; 2] = [0.0; 2]
+    for k in 0u64..2 {
+        let g = facing_one(if k == 0 { .Slime } else { .Drifter }, 60.0)
+        g.enemies[0].stun = 10.0
+        g.enemies[0].kx = 150.0
+        run(mut g, 0, 60)
+        moved[k] = g.enemies[0].x - 60.0
+    }
+    assert moved[0] > 5.0 && moved[1] > moved[0] * 3.0
+}
+
+test "a drifter bounces off a tree" {
+    let g = facing_one(.Drifter, 0.0)
+    let p: Prop = find_tree(g.seed)
+    g.enemies[0].x = p.x - 30.0
+    g.enemies[0].y = p.y
+    g.enemies[0].vx = 150.0
+    g.enemies[0].stun = 1.0
+    g.x = p.x + 150.0
+    g.y = p.y
+    run(mut g, 0, 20)
+    assert g.enemies[0].vx < -50.0 && g.enemies[0].x < p.x
+}

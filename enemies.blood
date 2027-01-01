@@ -6,10 +6,10 @@
 namespace meadow
 
 @derive(Copy, Eq, Show)
-pub enum Kind { Slime, Bat, Brute, King, Mite, Boar, Spitter, Snail, Orc, Ghost, Beetle, Shaman, Rhino, GiantBat, Maw, Witch, Ironmite }
+pub enum Kind { Slime, Bat, Brute, King, Mite, Boar, Spitter, Snail, Orc, Ghost, Beetle, Shaman, Rhino, GiantBat, Maw, Witch, Ironmite, Drifter }
 
 /// Every kind, in the order of `ENEMIES`.
-pub const KINDS: [Kind; 17] = [.Slime, .Bat, .Brute, .King, .Mite, .Boar, .Spitter, .Snail, .Orc, .Ghost, .Beetle, .Shaman, .Rhino, .GiantBat, .Maw, .Witch, .Ironmite]
+pub const KINDS: [Kind; 18] = [.Slime, .Bat, .Brute, .King, .Mite, .Boar, .Spitter, .Snail, .Orc, .Ghost, .Beetle, .Shaman, .Rhino, .GiantBat, .Maw, .Witch, .Ironmite, .Drifter]
 
 @derive(Copy)
 pub struct Breed {
@@ -41,7 +41,7 @@ pub struct Breed {
     pub boss: bool = false
 }
 
-pub const ENEMIES: [Breed; 17] = [
+pub const ENEMIES: [Breed; 18] = [
     Breed { hp: 20.0, damage: 20.0, speed: 30.0, radius: 7.0, often: 8.0, color: 0x7ddc5a },
     Breed { hp: 10.0, damage: 15.0, speed: 50.0, radius: 6.0, points: 2, from: 2, often: 5.0, color: 0xa77be0 },
     Breed { hp: 60.0, damage: 35.0, speed: 21.0, radius: 13.0, give: 0.45, points: 5, from: 4, cost: 5, often: 2.5, luck: 5.0, color: 0xe8638c },
@@ -61,6 +61,7 @@ pub const ENEMIES: [Breed; 17] = [
     Breed { hp: 210.0, damage: 28.0, speed: 58.0, radius: 13.0, give: 0.15, points: 60, from: 15, color: 0x6a55b8, boss: true },
     // Came later, so their waves are out of order.
     Breed { hp: 8.0, damage: 10.0, speed: 62.0, radius: 4.5, armor: 5.0, from: 12, cost: 3, group: 4, more: 2, often: 1.5, luck: 0.5, color: 0x6f9ac8 },
+    Breed { hp: 22.0, damage: 20.0, speed: 170.0, radius: 7.0, points: 3, from: 7, cost: 4, more: 2, often: 2.0, color: 0x35c9c0 },
 ]
 
 pub const BOAR_SPEED: f32 = 230.0
@@ -83,6 +84,14 @@ pub const PUDDLE_EVERY: f32 = 0.5
 pub const PUDDLE_DAMAGE: f32 = 4.0
 pub const ORC_WARN: f32 = 0.9
 pub const ORC_RADIUS: f32 = 42.0
+/// How hard a drifter pushes itself forward, how many degrees it turns per second, the share of its speed it loses per
+/// second, and how much of a shove it turns into speed.
+pub const DRIFT_PUSH: f32 = 100.0
+pub const DRIFT_TURN: f32 = 120.0
+pub const DRIFT_DRAG: f32 = 0.45
+pub const DRIFT_TOSS: f32 = 0.7
+/// The share of its sideways speed it loses per second on top. Without it, it would circle you forever.
+pub const DRIFT_GRIP: f32 = 1.1
 pub const GHOST_SIGHT: f32 = 70.0
 pub const GHOST_WARN: f32 = 0.8
 /// How long someone hit by fear runs away.
@@ -106,6 +115,9 @@ pub struct Enemy {
     /// Knockback velocity, on top of walking.
     pub kx: f32 = 0.0
     pub ky: f32 = 0.0
+    /// The speed a drifter has built up. Nobody else keeps any.
+    pub vx: f32 = 0.0
+    pub vy: f32 = 0.0
     pub hp: f32
     /// The health it came with; 0 for what its kind has in this wave.
     pub full: f32 = 0.0
@@ -189,7 +201,7 @@ pub fn spill(mut g: Game, x: f32, y: f32, r: f32, time: f32, from: Kind) {
 }
 
 pub fn Kind.breed(k: Kind) -> Breed {
-    let ix: u64 = match k { .Slime => 0, .Bat => 1, .Brute => 2, .King => 3, .Mite => 4, .Boar => 5, .Spitter => 6, .Snail => 7, .Orc => 8, .Ghost => 9, .Beetle => 10, .Shaman => 11, .Rhino => 12, .GiantBat => 13, .Maw => 14, .Witch => 15, .Ironmite => 16 }
+    let ix: u64 = match k { .Slime => 0, .Bat => 1, .Brute => 2, .King => 3, .Mite => 4, .Boar => 5, .Spitter => 6, .Snail => 7, .Orc => 8, .Ghost => 9, .Beetle => 10, .Shaman => 11, .Rhino => 12, .GiantBat => 13, .Maw => 14, .Witch => 15, .Ironmite => 16, .Drifter => 17 }
     ENEMIES[ix]
 }
 
@@ -333,7 +345,7 @@ pub const THEMES: [Theme; 7] = [
     // Slime tide. The only one the king's first wave can have, as he is hard enough to learn.
     Theme { main: .Slime, others: [.Brute, .Brute], small: .Slime, from: 1 }
     // Night.
-    Theme { main: .Bat, others: [.Ghost, .Ghost], small: .Bat, from: 6 }
+    Theme { main: .Bat, others: [.Ghost, .Drifter], small: .Bat, from: 6 }
     // Swarm.
     Theme { main: .Mite, others: [.Ironmite, .Ironmite], small: .Bat, from: 6 }
     // Stampede.
@@ -666,6 +678,35 @@ priv fn steer(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, pace: f32) ->
     }
 }
 
+/// A drifter's velocity. It only pushes itself where it faces and turns slowly, so it overshoots and swings back in a
+/// wide curve. A shove becomes part of its speed, and stunned it glides on. `flow` is how fast time goes for it.
+priv fn glide(mut e: Enemy, dx: f32, dy: f32, flow: f32) -> (f32, f32) {
+    e.vx += e.kx * DRIFT_TOSS
+    e.vy += e.ky * DRIFT_TOSS
+    e.kx = 0.0
+    e.ky = 0.0
+    if e.to_x == 0.0 && e.to_y == 0.0 { e.to_x = dx; e.to_y = dy }
+    if e.stun <= 0.0 {
+        let facing: f32 = std.f32.atan2(e.to_y, e.to_x)
+        let most: f32 = DRIFT_TURN * std.f32.PI / 180.0 * DT * flow
+        let a: f32 = facing + std.f32.clamp(turn_between(facing, std.f32.atan2(dy, dx)), 0.0 - most, most)
+        e.to_x = std.f32.cos(a)
+        e.to_y = std.f32.sin(a)
+        let along: f32 = e.vx * e.to_x + e.vy * e.to_y
+        let grip: f32 = DRIFT_GRIP * DT * flow
+        e.vx -= (e.vx - e.to_x * along) * grip
+        e.vy -= (e.vy - e.to_y * along) * grip
+        if along < e.kind.speed() {
+            e.vx += e.to_x * DRIFT_PUSH * DT * flow
+            e.vy += e.to_y * DRIFT_PUSH * DT * flow
+        }
+    }
+    let keep: f32 = 1.0 - DRIFT_DRAG * DT * flow
+    e.vx = e.vx * keep
+    e.vy = e.vy * keep
+    (e.vx * flow, e.vy * flow)
+}
+
 /// Keeps its distance and spits when it can see you.
 priv fn spitter(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, speed: f32) -> (f32, f32) {
     if e.stage is .WindUp {
@@ -717,7 +758,10 @@ pub fn move_enemies(mut g: Game) {
         let dx: f32 = g.x - e.x
         let dy: f32 = g.y - e.y
         let d: f32 = std.f32.max(length(dx, dy), 0.01)
-        let (vx, vy): (f32, f32) = if over || e.fear > 0.0 {
+        let (vx, vy): (f32, f32) = if e.kind is .Drifter {
+            let way: f32 = if over || e.fear > 0.0 { -1.0 } else { 1.0 }
+            glide(mut e, dx / d * way, dy / d * way, g.pace() * g.drag(e.x, e.y))
+        } else if over || e.fear > 0.0 {
             // Once you are down everyone wanders off; those in fear run.
             let away: f32 = e.kind.speed() * gait(e) * pace * (if over { -0.6 } else { -1.8 })
             (dx / d * away, dy / d * away)
@@ -752,6 +796,13 @@ pub fn move_enemies(mut g: Game) {
             g.say(BONK)
             burst(mut g, x, y, 8, 0xc9b28a)
         }
+        let (bx, by): (f32, f32) = (x - nx, y - ny)
+        let out: f32 = length(bx, by)
+        if e.kind is .Drifter && out > 0.01 {
+            // Bounces off trees and rocks.
+            let into: f32 = (e.vx * bx + e.vy * by) / out
+            if into < 0.0 { e.vx -= bx / out * into * 1.8; e.vy -= by / out * into * 1.8 }
+        }
         e.x = x
         e.y = y
         g.enemies[i] = e
@@ -763,6 +814,10 @@ pub fn move_enemies(mut g: Game) {
             let (x, y) = edge(mut g)
             g.enemies[i].x = x
             g.enemies[i].y = y
+            g.enemies[i].vx = 0.0
+            g.enemies[i].vy = 0.0
+            g.enemies[i].to_x = 0.0
+            g.enemies[i].to_y = 0.0
         }
     }
 }
