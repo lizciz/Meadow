@@ -18,6 +18,7 @@ pub fn choose_ability(mut g: Game, i: u64) {
     g.say(PICK)
     g.say(WAVE_START)
     enter(mut g, .Fight)
+    if g.testing { head_start(mut g) }
 }
 
 /// Seconds until one use comes back.

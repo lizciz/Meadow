@@ -1,0 +1,60 @@
+/// Test mode, for trying things out: free re-rolls and, if you like, a start at a later wave with specials of your
+/// choice. The page turns it on, see `web/template.html`.
+namespace meadow
+
+/// The special called `name`. Case doesn't matter, nor does anything but letters, so "chaos-orbs" will do.
+pub fn special_named(name: [u8]) -> Option<u64> {
+    let want: Vec<u8> = letters(name)
+    for i in 0..SPECIAL_COUNT { if letters(SPECIALS[i].name) == want { return .Some(i) } }
+    .None
+}
+
+priv fn letters(s: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for c in s {
+        if c >= 'a' && c <= 'z' { out.push(c - 32) } else if c >= 'A' && c <= 'Z' { out.push(c) }
+    }
+    out
+}
+
+/// Adds special `i` to what every run starts with, and highlights the class it is for.
+pub fn start_with(mut g: Game, i: u64) {
+    g.start_specials.push(i)
+    for k in 0..CLASSES.len() { if g.phase is .Class && CLASSES[k] == SPECIALS[i].class { g.cursor = k } }
+}
+
+/// Special `i` and what it builds on, unless your class or another special rules it out.
+priv fn give(mut g: Game, i: u64) {
+    if g.owned[i] || (!(SPECIALS[i].class is .Always) && SPECIALS[i].class != g.weapon) { return }
+    for k in 0..SPECIAL_COUNT { if g.owned[k] && clash(i, k) { return } }
+    for base in [SPECIALS[i].needs, SPECIALS[i].also] { if base != NONE { give(mut g, base) } }
+    grant(mut g, i)
+}
+
+/// Called when a run begins. For a later start you first choose what you would have had by then.
+pub fn head_start(mut g: Game) {
+    for i in g.start_specials.clone() { give(mut g, i) }
+    if g.start_wave < 2 { return }
+    g.wave = g.start_wave - 1
+    // The king has been here.
+    if g.wave >= BOSS_EVERY { g.met = [.King] }
+    let next: u32 = champion_wave(mut g, std.num.max(g.start_wave, FIRST_CHAMPION))
+    g.next_champion = next
+    catch_up(mut g)
+}
+
+/// Whether you are still choosing what comes before a late start.
+pub fn Game.catching_up(g: Game) -> bool { g.testing && g.wave < g.start_wave }
+
+/// One special for every boss before the start, counting those you began with, then an upgrade for every wave.
+pub fn catch_up(mut g: Game) {
+    let have: u32 = 0
+    for o in g.owned { if o { have += 1 } }
+    if have < g.wave / BOSS_EVERY {
+        g.gifts = []
+        g.gift_rolls = GIFT_ROLLS
+        deal_gifts(mut g)
+        if g.gifts.len() > 0 { g.offers = []; enter(mut g, .Gift); return }
+    }
+    open_upgrades(mut g, g.wave)
+}

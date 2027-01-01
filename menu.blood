@@ -50,6 +50,7 @@ pub fn open_menu(mut g: Game) {
 pub fn take_gift(mut g: Game, i: u64) {
     grant(mut g, i)
     g.say(GIFT)
+    if g.catching_up() { catch_up(mut g); return }
     open_choices(mut g)
 }
 
@@ -63,7 +64,7 @@ priv fn open_choices(mut g: Game) {
     open_upgrades(mut g, 1)
 }
 
-priv fn open_upgrades(mut g: Game, picks: u32) {
+pub fn open_upgrades(mut g: Game, picks: u32) {
     g.picks = picks + g.extra_picks
     g.extra_picks = 0
     enter(mut g, .Upgrade)
@@ -110,6 +111,8 @@ pub fn take_offer(mut g: Game, i: u64) {
     if g.phase is .Prize { resume(mut g); return }
     g.picks -= 1
     if g.picks == 0 { next_wave(mut g); return }
+    // Many waves' worth of picks, so each gets cards of its own.
+    if g.catching_up() { deal(mut g); return }
     // A second pick comes from the cards that are left.
     let rest: Vec<Offer> = []
     for j in 0..g.offers.len() { if j != i { rest.push(g.offers[j]) } }

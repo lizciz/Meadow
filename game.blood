@@ -232,6 +232,9 @@ pub struct Game {
     pub rerolls: u32 = 5
     /// Test mode: re-rolls are free, also those of a boss's reward.
     pub testing: bool = false
+    /// In test mode, the wave a run starts at and the specials it starts with.
+    pub start_wave: u32 = 1
+    pub start_specials: Vec<u64> = []
     pub offers: Vec<Offer> = []
     /// Highlighted card, and how many upgrades may still be taken.
     pub cursor: u64 = 0
@@ -373,9 +376,12 @@ pub fn Game.tick(mut g: Game, keys: u32) {
                 // Carry the random state over so each run differs, but keep the same meadow.
                 let class: Source = g.weapon
                 let ability: u64 = g.last_ability
-                let testing: bool = g.testing
+                let (testing, wave): (bool, u32) = (g.testing, g.start_wave)
+                let specials: Vec<u64> = std.mem.take(mut g.start_specials)
                 g = fresh(g.seed, g.rng, g.best)
                 g.testing = testing
+                g.start_wave = wave
+                g.start_specials = move specials
                 g.held = keys
                 // The class and ability you just used are already highlighted.
                 g.last_ability = ability

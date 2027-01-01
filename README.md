@@ -24,7 +24,10 @@ blood check && blood lint && blood test
 ```
 
 **Test mode:** add `?test` to the address of the page, as in `dist/meadow.html?test`, and every re-roll is free, also those
-of a boss's reward. The first screen then says TEST after the version.
+of a boss's reward. The first screen then says TEST after the version. Two more things can follow:
+
+- `&wave=20` starts at wave 20. First you choose a special for every boss before it and an upgrade for every wave.
+- `&special=singularity,cluster` starts with those specials and whatever they build on, if your class can have them.
 
 Every push to `main` is tested, built and put online by `.github/workflows/release.yml`. The version is `VERSION` in
 `game.blood`, and you see it on the first screen. A new version also becomes a release, and older ones stay available.
@@ -76,6 +79,7 @@ How the game got this way, and what is still open, is in `PLAN.md`.
 | `boss.blood` | What all bosses share, and the Slime King |
 | `bosses.blood` | The order of bosses, and the other five |
 | `champions.blood` | Golden champions and their prize |
+| `testing.blood` | Test mode |
 | `menu.blood` | The special, sacrifice and upgrade screens |
 | `sound.blood` | Every sound effect, synthesised in code by Blood's `audio.sfx` package |
 | `sprites.blood` | Pixel art and font, as text |

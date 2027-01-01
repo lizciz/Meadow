@@ -4,10 +4,18 @@ namespace meadow
 @export("meadow_open")
 pub fn meadow_open(seed: u32) -> u64 { std.hot.box_new<Game>(Game.new(seed)) }
 
-/// Turns on test mode, with free re-rolls.
+/// Turns on test mode, with free re-rolls and a start at `wave`.
 @export("meadow_test")
-pub fn meadow_test(handle: u64) {
-    let _ = std.hot.try_with_box_mut<Game, ()>(handle) { g => g.testing = true }
+pub fn meadow_test(handle: u64, wave: u32) {
+    let _ = std.hot.try_with_box_mut<Game, ()>(handle) { g => { g.testing = true; g.start_wave = wave } }
+}
+
+/// Lets every run start with the special called `name`. Returns 1 if there is one.
+@export("meadow_test_special")
+pub fn meadow_test_special(handle: u64, name: [u8]) -> u32 {
+    let .Some(i) = special_named(name) else { return 0 }
+    let _ = std.hot.try_with_box_mut<Game, ()>(handle) { g => start_with(mut g, i) }
+    1
 }
 
 /// Advances one 1/60 s tick. `keys` holds the `KEY_*` bits that are down.

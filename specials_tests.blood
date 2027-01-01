@@ -54,6 +54,7 @@ test "in test mode you can re-roll until you find what you want, and it survives
     let g = menu_after(5, seed.to_u32() + 1)
     g.weapon = .Staff
     g.testing = true
+    start_with(mut g, SP_GLASS)
     let rolls: u32 = 0
     while !g.gifts.contains(SP_SINGULARITY) { reroll(mut g); rolls += 1; assert rolls < 500 }
     take_gift(mut g, SP_SINGULARITY)
@@ -63,7 +64,45 @@ test "in test mode you can re-roll until you find what you want, and it survives
     g.phase_t = 10.0
     g.tick(0)
     g.tick(KEY_OK)
-    assert g.phase is .Class && g.testing
+    assert g.phase is .Class && g.testing && g.start_specials.len() == 1
+}
+
+/// A new test run as class `c`, as far as it goes by itself.
+priv fn late(c: u64, wave: u32, specials: Vec<u64>) -> Game {
+    let g = Game.new(5)
+    g.testing = true
+    g.start_wave = wave
+    for i in specials { start_with(mut g, i) }
+    choose_class(mut g, c)
+    choose_ability(mut g, 0)
+    g
+}
+
+test "a late start lets you choose a special for every boss and an upgrade for every wave" {
+    let g = late(2, 20, [SP_SINGULARITY])
+    assert g.has(SP_SINGULARITY) && g.phase is .Gift
+    let gifts: u32 = 0
+    while g.phase is .Gift { take_gift(mut g, g.gifts[0]); gifts += 1 }
+    assert gifts == 2 && g.phase is .Upgrade && g.picks == 19
+    let picks: u32 = 0
+    while g.phase is .Upgrade { assert g.offers.len() == 4; take_offer(mut g, 0); picks += 1 }
+    assert picks == 19 && g.phase is .Fight && g.wave == 20 && g.coming.len() > 0 && !g.catching_up()
+    assert g.next_champion >= 20 && g.met.contains(.King)
+    // From here on it is a normal run.
+    g.wave = 21
+    open_menu(mut g)
+    assert g.phase is .Sacrifice | .Upgrade && g.picks <= 2
+}
+
+test "specials to start with bring what they build on, and never what you can't have" {
+    let g = late(0, 1, [SP_SINGULARITY, SP_PUSH])
+    assert g.phase is .Fight && g.wave == 1 && !g.has(SP_SINGULARITY) && g.has(SP_PUSH) && g.has(SP_FIELD)
+    let m = late(2, 1, [SP_CHAOS, SP_SINGULARITY])
+    assert m.has(SP_CHAOS) && !m.has(SP_SINGULARITY)
+    // Every one of them works by its name alone.
+    for i in 0..SPECIAL_COUNT { assert special_named(SPECIALS[i].name) == .Some(i) }
+    assert special_named("chaos-orbs") == .Some(SP_CHAOS) && special_named("Singularity ") == .Some(SP_SINGULARITY)
+    assert special_named("fireball") == .None && special_named("") == .None
 }
 
 test "stats of a special are only offered once you own it" (seed: u64) {
