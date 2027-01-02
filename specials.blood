@@ -92,7 +92,7 @@ pub const SPECIALS: [Special; 31] = [
     Special { name: "STAND GROUND", about: "GET 1 ARMOR EVERY HALF SECOND YOU STAND STILL. UP TO 10 TIMES. WALKING LOSES IT", icon: STAND_ICON, color: 0xc9b28a }
     Special { name: "DEEP ROOTS", about: "STANDING YOUR GROUND ALSO GIVES 4% DAMAGE AND ATTACK SPEED AND SOME REGEN EACH TIME", icon: ROOTS_ICON, color: 0xc9b28a, needs: SP_STAND }
     // Cluster needs explosions, which chaos orbs only have with a singularity.
-    Special { name: "CHAOS ORBS", about: "ORBS GROW AND DRIFT SLOWLY THROUGH EVERYONE. NO EXPLOSION BUT ALL CLOSE BY GET HURT", icon: CHAOS_ICON, color: 0x5fe0e8, class: .Staff, not_with: SP_CLUSTER, unless: SP_SINGULARITY }
+    Special { name: "CHAOS ORBS", about: "ORBS GROW AND SLOWLY SEEK OUT ENEMIES. NO EXPLOSION BUT ALL CLOSE BY GET HURT", icon: CHAOS_ICON, color: 0x5fe0e8, class: .Staff, not_with: SP_CLUSTER, unless: SP_SINGULARITY }
 ]
 
 pub const GIFT_CARDS: u64 = 3
@@ -152,8 +152,8 @@ pub fn Game.promise(g: Game, i: u64) -> str {
     SPECIALS[i].about.clone()
 }
 
-priv const CHAOS_PULL: str = "CHAOS ORBS DRIFT THROUGH EVERYONE AND PULL THEM ALONG. AT THE END THEY STOP AND EXPLODE"
-priv const CHAOS_STORM: str = "CHAOS ORBS DRIFT THROUGH EVERYONE AND LIGHTNING STRIKES FROM EACH OF THEM"
+priv const CHAOS_PULL: str = "CHAOS ORBS SEEK OUT ENEMIES AND PULL THEM ALONG. AT THE END THEY STOP AND EXPLODE"
+priv const CHAOS_STORM: str = "CHAOS ORBS SEEK OUT ENEMIES AND LIGHTNING STRIKES FROM EACH OF THEM"
 
 /// What stat `ix` does for you. Chaos orbs use some in their own way.
 pub fn Game.meaning(g: Game, ix: u64) -> str {
@@ -163,7 +163,7 @@ pub fn Game.meaning(g: Game, ix: u64) -> str {
             BURST_SIZE => return "HOW FAR A CHAOS ORB REACHES"
             EDGE_POWER => return "DAMAGE AT THE EDGE OF A CHAOS ORBS REACH. THE MIDDLE ALWAYS GETS 100"
             ECHO_CHANCE => return "CHANCE THAT A PULSE OF A CHAOS ORB HITS TWICE. PAST 100 EVEN MORE OFTEN"
-            ORB_SPEED => return "HOW FAST AND SO HOW FAR CHAOS ORBS DRIFT"
+            ORB_SPEED => return "HOW FAST CHAOS ORBS GO AFTER ENEMIES"
             ORB_DELAY => return "HOW LONG A CHAOS ORB GOES ON AFTER IT STOPS AND BEFORE IT EXPLODES"
             _ => ()
         }

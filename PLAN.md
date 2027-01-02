@@ -15,6 +15,11 @@ wave 26.4 with both, and to 26.0 with chaos orbs alone.
 cluster still can't go together without a singularity, as there is no explosion then. Bots get to wave 26.2 with all three, and to 26.2
 without the cluster in the same test.
 
+**Chaos orbs seek enemies** (version 0.7.1), with or without a singularity: they turn towards the nearest one, go through them at half speed and
+turn back. Attack range is how long they last. With a singularity, 17% of them used to explode out of reach of a living enemy they had
+gone through; now 1% do. They got stronger: of 80 bot runs 66 reach wave 31 with chaos orbs alone (56 before, 47 with free choice), and 65
+with a singularity too (58 before). If that is too much, lower `CHAOS_SHARE`. Hurrying while nobody is near was tried and changed little.
+
 Bots that get it from the first boss end at wave 23.6 on average, against 25.1 when they pick freely: about the same, as
 a few waves are chance.
 

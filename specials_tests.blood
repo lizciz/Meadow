@@ -510,7 +510,7 @@ priv fn in_chaos(kind: Kind) -> Game {
     g
 }
 
-test "a mage with chaos orbs casts one that drifts through everyone and never explodes" {
+test "a mage with chaos orbs casts one that goes through enemies and never explodes" {
     let g = as_class(2, 60.0)
     g.owned[SP_CHAOS] = true
     g.enemies[0].hp = 1000.0
@@ -522,6 +522,33 @@ test "a mage with chaos orbs casts one that drifts through everyone and never ex
     while g.shots.len() > 0 { g.tick(0); n += 1; assert g.booms.len() == 0 && n < 900 }
     // It passed by and hit several times.
     assert g.enemies[0].hp < 1000.0 - g.damage() * CHAOS_SHARE * 1.5
+}
+
+test "a chaos orb turns towards the nearest enemy, slows down in them and stays around, however fast it is" {
+    for speed in [44.0f32, 200.0f32] {
+        let g = in_chaos(.Brute)
+        put_enemy(mut g, .Slime, 90.0, 0.0 - 140.0)
+        g.enemies[0].hp = 100000.0
+        g.enemies[0].y = 60.0
+        g.shots[0].vx = speed
+        for _ in 0..180 { run_shots(mut g) }
+        let close: u32 = 0
+        for _ in 0..240 {
+            let (x, y): (f32, f32) = (g.shots[0].x, g.shots[0].y)
+            let inside: bool = length(x - 90.0, y - 60.0) < g.enemies[0].radius() + ORB_RADIUS - 0.1
+            run_shots(mut g)
+            let moved: f32 = length(g.shots[0].x - x, g.shots[0].y - y)
+            if inside { assert moved < speed * DT * 0.6 }
+            if length(x - 90.0, y - 60.0) < 45.0 { close += 1 }
+        }
+        assert close == 240 && close_to(length(g.shots[0].vx, g.shots[0].vy), speed)
+    }
+    // With nobody around it goes straight on.
+    let g = in_chaos(.Brute)
+    g.enemies = []
+    g.shots[0].vx = 60.0
+    for _ in 0..60 { run_shots(mut g) }
+    assert g.shots[0].y == 0.0 && close_to(g.shots[0].x, 150.0)
 }
 
 test "a chaos orb hits everyone close by every 0.4 seconds for 40%, without a push" {
