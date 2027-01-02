@@ -1,6 +1,10 @@
-# For later: a tougher Shaman
+# For later: a tougher Shaman and Rhino Beetle
 
-Noted 2027-01-02 from a playtest; to be discussed, nothing is built. She is too easy, surely for ranged classes and probably for melee
+Noted 2027-01-02 from playtests, to be dealt with together; to be discussed, nothing is built.
+
+## Shaman
+
+She is too easy, surely for ranged classes and probably for melee
 too. Her bottles are easy to dodge, and do very little damage.
 
 Ideas from the playtest:
@@ -28,6 +32,26 @@ To decide:
 - Does lingering poison also hold for snails? They are ordinary enemies and come in numbers.
 - How many frogs may live at once? Spitters already have a limit of 8. Do they give points and hearts? A broodmother's mites don't.
 - The big pool needs a clear warning and a way out, also for slow classes.
+
+## Rhino Beetle
+
+He is easily lured into a rock, and then into the same rock over and over.
+
+Idea from the playtest: **whatever he slams into breaks and is gone,** so every rock works only once.
+
+What the code says now:
+
+- Only rocks stop him. He runs over trees, which stay standing.
+- A rock pays off three times: he is stunned for 4.5 s instead of tired for 3.2 s, it ends his other charges in a row, and his armor is gone
+  all that time.
+- Scenery is never stored but computed from the seed, so the game needs a list of what is broken, and everything that draws or bumps into
+  scenery has to look at it. A new run starts with a whole meadow.
+
+To decide:
+
+- Do the trees he runs over fall too? It would look right, and leave fewer things to hide behind.
+- Does a boar that runs head first into a tree or rock break it as well, or only the boss?
+- Is one rock after another still too easy? Then shorten the stun, or let him go on with his next charge after a rock.
 
 # Mirror Image (version 0.9.1)
 
