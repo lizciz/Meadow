@@ -241,8 +241,8 @@ pub const STATS: [Stat; 92] = [
     Stat { name: "ORB DELAY", about: "HOW LONG AN ORB LINGERS BEFORE IT EXPLODES", base: 2.0, step: 0.2, unit: .Seconds, source: .Staff, needs: SP_SINGULARITY, taste: true, lo: 0.1, hi: 60.0 },
     Stat { name: "TICK DAMAGE", brief: "TICK DMG", about: "DAMAGE OF EVERY TICK OF A LINGERING ORB. IGNORES ARMOR", base: 2.0, step: 0.5, how: .Grow, source: .Staff, needs: SP_SINGULARITY, lo: 1.0, hi: 999.0 },
     Stat { name: "TICK RATE", about: "HOW OFTEN A LINGERING ORB HURTS. EACH STEP HELPS A LITTLE LESS", base: 1.0, step: 0.3, how: .Plus, unit: .Ticks, source: .Staff, needs: SP_SINGULARITY, lo: 0.2, hi: 900.0 },
-    Stat { name: "IMAGE TIME", about: "HOW LONG A MIRROR IMAGE LASTS", base: 4.0, step: 0.2, unit: .Seconds, source: .Staff, needs: SP_MIRROR, lo: 0.5, hi: 60.0 },
-    Stat { name: "IMAGE POWER", brief: "IMAGE PWR", about: "DAMAGE OF THE ORBS YOUR MIRROR IMAGES CAST", base: 0.7, step: 0.12, how: .Plus, unit: .Percent, source: .Staff, needs: SP_MIRROR, lo: 0.1, hi: 10.0 },
+    Stat { name: "IMAGE TIME", about: "HOW LONG A MIRROR IMAGE LASTS", base: 3.0, step: 0.2, how: .Plus, unit: .Seconds, source: .Staff, needs: SP_MIRROR, lo: 0.5, hi: 60.0 },
+    Stat { name: "IMAGE POWER", brief: "IMAGE PWR", about: "DAMAGE OF THE ORBS YOUR MIRROR IMAGES CAST", base: 0.2, step: 0.05, how: .Plus, unit: .Percent, source: .Staff, needs: SP_MIRROR, lo: 0.1, hi: 10.0 },
 ]
 
 @derive(Copy, Eq, Show)
@@ -363,6 +363,13 @@ pub fn shown(ix: u64, v: f32) -> str {
 pub fn Offer.change(o: Offer) -> str {
     if STATS[o.stat].how is .Grow || (STATS[o.stat].how is .Plus && STATS[o.stat].unit is .Count) {
         return if o.rises() { "+${count(o.to - o.from)}" } else { "-${count(o.from - o.to)}" }
+    }
+    if STATS[o.stat].how is .Plus && STATS[o.stat].unit is .Seconds {
+        return if o.rises() { "+${count(o.to - o.from)}S" } else { "-${count(o.from - o.to)}S" }
+    }
+    // What is added is exact, so 7.5% isn't shown as 8%.
+    if STATS[o.stat].how is .Plus && STATS[o.stat].unit is .Percent {
+        return if o.rises() { "+${percent(o.to - o.from)}" } else { "-${percent(o.from - o.to)}" }
     }
     // For these the step says little; what counts is how much more often it bites.
     let by: f32 = if STATS[o.stat].unit is .Bites { bite_rate(o.to) / bite_rate(o.from) - 1.0 }

@@ -644,14 +644,14 @@ test "every ability leaves a mirror image, where a dash began, and only if you h
     }
 }
 
-test "a mirror image casts your orbs with 70% of the power, echoes and ticks included" {
+test "a mirror image casts your orbs with 20% of the power, echoes and ticks included" {
     let g = mirrored()
     g.stats[ORB_COUNT] = 2.0
     for _ in 0..30 { run_images(mut g) }
-    assert g.shots.len() == 2 && g.shots[0].kind is .Orb && g.shots[0].power == 0.7 && g.shots[0].x > 0.0 && g.shots[0].vy == 0.0
+    assert g.shots.len() == 2 && g.shots[0].kind is .Orb && g.shots[0].power == 0.2 && g.shots[0].x > 0.0 && g.shots[0].vy == 0.0
     g.stats[ECHO_CHANCE] = 1.0
     while g.booms.len() == 0 { run_shots(mut g) }
-    for s in g.shots { assert s.power == 0.7 }
+    for s in g.shots { assert s.power == 0.2 }
     let tick = lingering(.Brute)
     tick.shots[0].power = 0.5
     for _ in 0..40 { run_shots(mut tick) }
@@ -688,4 +688,19 @@ test "there are never more mirror images than the most, and the oldest goes firs
         assert g.images.len() <= MAX_IMAGES
     }
     for m in g.images { assert m.life > 8.5 }
+}
+
+test "cards for mirror images add 0.2, 0.3 or 0.4 seconds and 5, 7.5 or 10 percent, however many you have" {
+    let times: [str; 3] = ["+0.2S", "+0.3S", "+0.4S"]
+    let powers: [str; 3] = ["+5%", "+7.5%", "+10%"]
+    let tiers: [Tier; 3] = [.Common, .Rare, .Epic]
+    for i in 0u64..3 {
+        for more in [0.0f32, 2.0f32] {
+            let .Some(time) = offer(IMAGE_TIME, 3.0, 3.0 + more, tiers[i], true) else { assert false; return }
+            let .Some(power) = offer(IMAGE_POWER, 0.2, 0.2 + more, tiers[i], true) else { assert false; return }
+            assert time.change() == times[i] && close_to(time.to - time.from, 0.2 + 0.1 * i.to_f32())
+            assert close_to(power.to - power.from, 0.05 + 0.025 * i.to_f32())
+            if more == 0.0 { assert power.change() == powers[i] }
+        }
+    }
 }

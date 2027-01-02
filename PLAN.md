@@ -29,19 +29,20 @@ To decide:
 - How many frogs may live at once? Spitters already have a limit of 8. Do they give points and hearts? A broodmother's mites don't.
 - The big pool needs a clear warning and a way out, also for slow classes.
 
-# Mirror Image (version 0.9.0)
+# Mirror Image (version 0.9.1)
 
 Made 2027-01-02, as the mage lost chaos orbs as a special of their own. Using any ability leaves a copy of you where you stood:
 
-- **It casts your orbs** as often and as far as you do, for 70% of the damage. Singularity, cluster and echoes work on them too.
-- **Ordinary enemies go for the nearest copy instead of you.** Bosses and champions don't. Nothing can hurt it, and it lasts 4 seconds.
-- **Cards:** Image Time (+20%) and Image Power (+12%).
+- **It casts your orbs** as often and as far as you do, for 20% of the damage. Singularity, cluster and echoes work on them too.
+- **Ordinary enemies go for the nearest copy instead of you.** Bosses and champions don't. Nothing can hurt it, and it lasts 3 seconds.
+- **Cards:** Image Time (+0.2, 0.3 or 0.4 seconds) and Image Power (+5, 7.5 or 10%), always added and never multiplied.
 - **At most 12 at once,** to keep the game fast. Only many dashes and a very long image time get there.
 
-Of 80 bot runs that take it first, 48 reach wave 31 if they use their ability often, and 41 if only when surrounded. The other mage
-specials get to 45 to 54. Copies that last 6 seconds did a little better (51), but with a 4-second dash there would nearly always be two.
-**To watch in playtests:** with the dash there is nearly always one copy. If that makes ordinary enemies harmless, let them only go for
-a copy that is nearer than you.
+It began with 4 seconds (+20%) and 70% (+12%). In a playtest that was far too strong: with a few upgrades and the dash there was always a
+copy, for nearly double damage and no risk. Bots don't show this, as they don't hide behind it: 48 of 80 runs reached wave 31 then, and 39
+do now. The other mage specials get to 45 to 54.
+
+**If it is still too strong:** let a copy break after a number of hits, or let enemies only go for one that is nearer than you.
 
 Other ideas, for later: frost that freezes and shatters, a trail of runes that explode, and enemies that explode when an explosion kills them.
 
