@@ -1,3 +1,34 @@
+# For later: a tougher Shaman
+
+Noted 2027-01-02 from a playtest; to be discussed, nothing is built. She is too easy, surely for ranged classes and probably for melee
+too. Her bottles are easy to dodge, and do very little damage.
+
+Ideas from the playtest:
+
+- **Frogs:** now and then a spitter (the frog that shoots at you) crawls out of her robe and jumps off to join the fight.
+- **More dangerous poison:** it stays on you after you leave the puddle, and does damage over time.
+- **A fit of temper:** now and then she gets frustrated and throws the whole cauldron, or a really big potion, for a much larger pool. Or she keeps
+  the cauldron and uses it to throw all the poison at once, as a wide spray. Then she goes back to throwing bottles.
+
+What the code says now:
+
+- A bottle flies for 1.1 s and its pool has a radius of 34, so a mage (74 a second) walks out in under half a second.
+- She throws about every 3.8 s, and for 2 s of that she stands still, stirring: free hits, above all for ranged classes.
+- A pool does 4 damage every half second, a little more in later waves. It ignores armor. Snails leave the same kind of puddle.
+
+More ideas:
+
+- **Stirring means something:** the longer she stirs undisturbed, the bigger the next throw, and hits on her spill some of it. That rewards
+  going in close.
+- **Bottles that cut off your way:** two or three in a line or an arc around you, instead of one where you stand.
+- **Poison that weakens:** while it is on you, you heal less or walk slower, so even a short step into it matters.
+
+To decide:
+
+- Does lingering poison also hold for snails? They are ordinary enemies and come in numbers.
+- How many frogs may live at once? Spitters already have a limit of 8. Do they give points and hearts? A broodmother's mites don't.
+- The big pool needs a clear warning and a way out, also for slow classes.
+
 # Mirror Image (version 0.9.0)
 
 Made 2027-01-02, as the mage lost chaos orbs as a special of their own. Using any ability leaves a copy of you where you stood:
