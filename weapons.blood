@@ -83,6 +83,8 @@ pub struct Shot {
     pub left: f32
     /// Share of your damage it does.
     pub power: f32 = 1.0
+    /// Whether it brings no fire, poison or lightning: an orb of your mirror image.
+    pub bare: bool = false
     /// Size of its explosion, compared to other orbs.
     pub size: f32 = 1.0
     /// How many explosions it came out of, and seconds until it can touch anyone; for a lingering orb, until its next tick.
@@ -193,7 +195,7 @@ pub fn attack(mut g: Game) {
             .Bow => shoot(mut g, range)
             .Staff => {
                 let (x, y, aim): (f32, f32, f32) = (g.x, g.y, g.aim)
-                cast_from(mut g, x, y, aim, 1.0)
+                cast_from(mut g, x, y, aim, 1.0, false)
             }
             .Dagger => if g.throws() { throw_knife(mut g, range) } else { stab(mut g, range) }
             _ => strike(mut g, range)
@@ -243,8 +245,8 @@ pub fn roll_crit(mut g: Game, base: f32, sure: bool) -> (f32, bool) {
 }
 
 /// One attack landing on enemy `i`: damage for each of `hits`, a push towards (`dx`, `dy`), and whatever
-/// your powers add. It came from (`x`, `y`): you, an arrow, or the middle of an explosion.
-priv fn land_hit(mut g: Game, i: u64, base: f32, hits: u32, x: f32, y: f32, dx: f32, dy: f32, sure: bool) {
+/// your powers add, unless it is `bare`. It came from (`x`, `y`): you, an arrow, or the middle of an explosion.
+priv fn land_hit(mut g: Game, i: u64, base: f32, hits: u32, x: f32, y: f32, dx: f32, dy: f32, sure: bool, bare: bool) {
     let e: Enemy = g.enemies[i]
     let total: f32 = 0.0
     let aimed: f32 = 0.0
@@ -270,7 +272,7 @@ priv fn land_hit(mut g: Game, i: u64, base: f32, hits: u32, x: f32, y: f32, dx: 
         g.say(HIT)
         burst(mut g, e.x, e.y, 3, 0xffffff)
     }
-    for _ in 0..hits { afflict_from(mut g, i, 1.0, x, y) }
+    if !bare { for _ in 0..hits { afflict_from(mut g, i, 1.0, x, y) } }
 }
 
 /// The knight's swing: everything inside the arc is hit at once.
@@ -300,7 +302,7 @@ priv fn strike(mut g: Game, range: f32) {
         let dx: f32 = g.enemies[i].x - g.x
         let dy: f32 = g.enemies[i].y - g.y
         let d: f32 = std.f32.max(length(dx, dy), 0.01)
-        land_hit(mut g, i, base, 1 + turns, hx, hy, dx / d, dy / d, false)
+        land_hit(mut g, i, base, 1 + turns, hx, hy, dx / d, dy / d, false, false)
     }
 }
 
@@ -334,7 +336,7 @@ priv fn fly_wave(mut g: Game, mut s: Shot) -> bool {
         let near: bool = std.f32.abs(dx * ux + dy * uy) < r + 6.0 && std.f32.abs(dx * uy - dy * ux) < r + WAVE_HALF
         if !near || e.waved >= s.wave || !g.can_hit(e) { continue }
         g.enemies[i].waved = s.wave
-        land_hit(mut g, i, g.damage(), 1, s.x, s.y, ux, uy, false)
+        land_hit(mut g, i, g.damage(), 1, s.x, s.y, ux, uy, false, false)
     }
     s.left -= speed * DT
     s.left <= 0.0
@@ -378,7 +380,7 @@ priv fn stab(mut g: Game, range: f32) {
         if !g.can_hit(e) || !g.in_line(e, range) { continue }
         any = true
         let (x, y, ax, ay): (f32, f32, f32, f32) = (g.x, g.y, g.aim_x, g.aim_y)
-        land_hit(mut g, i, g.stab_damage(e), 1, x, y, ax, ay, sure)
+        land_hit(mut g, i, g.stab_damage(e), 1, x, y, ax, ay, sure, false)
     }
     if any { add_combo(mut g) }
 }
@@ -425,10 +427,10 @@ priv fn shoot(mut g: Game, range: f32) {
     }
 }
 
-/// Casts your orbs from (`x`, `y`) towards `aim`, with `power` times your damage.
-pub fn cast_from(mut g: Game, x: f32, y: f32, aim: f32, power: f32) {
+/// Casts your orbs from (`x`, `y`) towards `aim`, with `power` times your damage. See `Shot.bare`.
+pub fn cast_from(mut g: Game, x: f32, y: f32, aim: f32, power: f32, bare: bool) {
     g.say(CAST)
-    let orb = Shot { kind: .Orb, x: x + std.f32.cos(aim) * 8.0, y: y + std.f32.sin(aim) * 8.0, left: g.reach() * 1.15, power }
+    let orb = Shot { kind: .Orb, x: x + std.f32.cos(aim) * 8.0, y: y + std.f32.sin(aim) * 8.0, left: g.reach() * 1.15, power, bare }
     fan(mut g, aim, orb, whole(g.stat(ORB_COUNT)), g.stat(ORB_SPEED), 0.32)
 }
 
@@ -510,7 +512,7 @@ priv fn fly_arrow(mut g: Game, mut s: Shot) -> bool {
             if knows(s, e.id) { continue }
             s.seen = [e.id, s.seen[0], s.seen[1], s.seen[2]]
             let base: f32 = if knife { g.stab_damage(e) } else { g.damage() }
-            land_hit(mut g, j, base * s.power, 1, s.x, s.y, s.vx / speed, s.vy / speed, s.sure)
+            land_hit(mut g, j, base * s.power, 1, s.x, s.y, s.vx / speed, s.vy / speed, s.sure, false)
             if knife && s.fresh { add_combo(mut g) }
             s.fresh = false
             if s.splits { s.splits = false; split(mut g, s) }
@@ -603,7 +605,7 @@ priv fn go_off(mut g: Game, s: Shot) {
     let wait: f32 = ECHO_GAP
     while chance > 0.0 {
         if roll(mut g) < chance && g.shots.len() < MAX_SHOTS {
-            g.shots.push(Shot { kind: .Echo, x: s.x, y: s.y, left: wait, power: s.power })
+            g.shots.push(Shot { kind: .Echo, x: s.x, y: s.y, left: wait, power: s.power, bare: s.bare })
             wait += ECHO_GAP
         }
         chance -= 1.0
@@ -649,10 +651,10 @@ priv fn linger(mut g: Game, mut s: Shot) -> bool {
             let e: Enemy = g.enemies[i]
             if !g.can_hit(e) || length(e.x - s.x, e.y - s.y) - e.radius() - ORB_RADIUS > g.stat(BURST_SIZE) { continue }
             lose_health(mut g, i, g.stat(TICK_DAMAGE) * s.power, g.stat(TICK_DAMAGE) * s.power, false, .Always)
-            afflict_from(mut g, i, LINGER_ODDS, s.x, s.y)
+            if !s.bare { afflict_from(mut g, i, LINGER_ODDS, s.x, s.y) }
         }
     }
-    if g.has(SP_LIGHTNING) {
+    if g.has(SP_LIGHTNING) && !s.bare {
         s.bolt -= DT
         if s.bolt <= 0.0 { s.bolt += LINGER_BOLT; strike_from(mut g, s.x, s.y) }
     }
@@ -671,7 +673,7 @@ priv fn scatter(mut g: Game, from: Shot) {
         let a: f32 = turn + std.f32.TAU * k.to_f32() / n.to_f32()
         g.shots.push(Shot {
             kind: .Orb, x: from.x, y: from.y, vx: std.f32.cos(a) * 130.0, vy: std.f32.sin(a) * 130.0, left: 48.0
-            power: from.power * 0.4, size: from.size * 0.65, round: from.round + 1, arm: 0.15
+            power: from.power * 0.4, size: from.size * 0.65, round: from.round + 1, arm: 0.15, bare: from.bare
         })
     }
 }
@@ -689,6 +691,6 @@ pub fn explode(mut g: Game, s: Shot) {
         let gap: f32 = std.f32.max(0.0, d - e.radius() - ORB_RADIUS)
         if !g.can_hit(e) || gap > size { continue }
         let share: f32 = 1.0 + (g.stat(EDGE_POWER) - 1.0) * gap / size
-        land_hit(mut g, i, g.damage() * s.power * share, 1, s.x, s.y, dx / d, dy / d, false)
+        land_hit(mut g, i, g.damage() * s.power * share, 1, s.x, s.y, dx / d, dy / d, false, s.bare)
     }
 }

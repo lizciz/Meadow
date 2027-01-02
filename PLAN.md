@@ -53,20 +53,25 @@ To decide:
 - Does a boar that runs head first into a tree or rock break it as well, or only the boss?
 - Is one rock after another still too easy? Then shorten the stun, or let him go on with his next charge after a rock.
 
-# Mirror Image (version 0.9.1)
+# Mirror Image (version 0.9.2)
 
 Made 2027-01-02, as the mage lost chaos orbs as a special of their own. Using any ability leaves a copy of you where you stood:
 
-- **It casts your orbs** as often and as far as you do, for 20% of the damage. Singularity, cluster and echoes work on them too.
-- **Ordinary enemies go for the nearest copy instead of you.** Bosses and champions don't. Nothing can hurt it, and it lasts 3 seconds.
+- **It casts your orbs** as often and as far as you do, for 20% of the damage. More orbs, singularity, cluster and echoes work on them too,
+  but they bring **no burn, poison or lightning**.
+- **Ordinary enemies go for it instead of you.** Bosses and champions don't. Nothing can hurt it, and it lasts 3 seconds.
+- **The next one comes 10 seconds after the last is gone** at the earliest. Until then your ability works as always. A violet bar above the
+  ability shows it. No card shortens this.
 - **Cards:** Image Time (+0.2, 0.3 or 0.4 seconds) and Image Power (+5, 7.5 or 10%), always added and never multiplied.
-- **At most 12 at once,** to keep the game fast. Only many dashes and a very long image time get there.
 
-It began with 4 seconds (+20%) and 70% (+12%). In a playtest that was far too strong: with a few upgrades and the dash there was always a
-copy, for nearly double damage and no risk. Bots don't show this, as they don't hide behind it: 48 of 80 runs reached wave 31 then, and 39
-do now. The other mage specials get to 45 to 54.
+Playtests made it weaker twice. At 4 seconds and 70% there was always a copy, for nearly double damage and no risk. At 3 seconds and 20% the
+taunt was still too strong with the dash, and lightning from its orbs did full damage.
 
-**If it is still too strong:** let a copy break after a number of hits, or let enemies only go for one that is nearer than you.
+Of 80 bot runs that take it first, 38 reach wave 31 (39 before this change, 48 at first). The other mage specials get to 45 to 54. Bots don't
+hide behind a copy as a player does, so playtests count for more here.
+
+**If it is still too strong,** in this order: let it not attack at all; let it break after a number of hits; let enemies only go for it if it is
+nearer than you.
 
 Other ideas, for later: frost that freezes and shatters, a trail of runes that explode, and enemies that explode when an explosion kills them.
 

@@ -88,7 +88,7 @@ pub const SPECIALS: [Special; 31] = [
     Special { name: "TEARING FIELD", about: "YOUR FIELD HURTS EVERYONE IN IT ONCE A SECOND AND MAY SPREAD WHAT YOUR HITS DO", icon: TEAR_ICON, color: 0xb9a5f5, needs: SP_FIELD }
     Special { name: "STAND GROUND", about: "GET 1 ARMOR EVERY HALF SECOND YOU STAND STILL. UP TO 10 TIMES. WALKING LOSES IT", icon: STAND_ICON, color: 0xc9b28a }
     Special { name: "DEEP ROOTS", about: "STANDING YOUR GROUND ALSO GIVES 4% DAMAGE AND ATTACK SPEED AND SOME REGEN EACH TIME", icon: ROOTS_ICON, color: 0xc9b28a, needs: SP_STAND }
-    Special { name: "MIRROR IMAGE", about: "YOUR ABILITY LEAVES A COPY OF YOU THAT CASTS ORBS. MOST ENEMIES GO FOR IT INSTEAD", icon: MIRROR_ICON, color: 0xb9a5f5, class: .Staff }
+    Special { name: "MIRROR IMAGE", about: "YOUR ABILITY LEAVES A COPY OF YOU THAT CASTS AND DRAWS ENEMIES. THEN IT RESTS 10 S", icon: MIRROR_ICON, color: 0xb9a5f5, class: .Staff }
 ]
 
 pub const GIFT_CARDS: u64 = 3
@@ -246,7 +246,7 @@ pub fn run_specials(mut g: Game) {
         g.roots = if g.walking || g.dash > 0.0 { std.f32.max(0.0, g.roots - MOST_ROOTS * DT) } else { std.f32.min(MOST_ROOTS, g.roots + 2.0 * DT) }
     }
     if g.has(SP_ORBIT) { run_orbiters(mut g) }
-    run_images(mut g)
+    run_image(mut g)
     if g.has(SP_PUSH) { push_out(mut g) }
     if g.has(SP_TEAR) { tear(mut g) }
 }

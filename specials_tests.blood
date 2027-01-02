@@ -636,18 +636,37 @@ test "every ability leaves a mirror image, where a dash began, and only if you h
             g.face = .Right
             g.tick(KEY_ABILITY)
             run(mut g, 0, 12)
-            assert g.images.len() == (if own { 1 } else { 0 }) && (g.x > 50.0) == (a == 0)
-            if own { assert g.images[0].x == 0.0 && g.images[0].y == 0.0 }
-            run(mut g, 0, 240)
-            assert g.images.len() == 0
+            assert g.image.is_some() == own && (g.x > 50.0) == (a == 0)
+            if g.image is .Some(m) { assert m.x == 0.0 && m.y == 0.0 }
+            run(mut g, 0, 180)
+            assert g.image.is_none()
         }
     }
+}
+
+test "the next mirror image comes 10 seconds after the last is gone, and your ability works as always until then" {
+    let g = having(2, SP_MIRROR, 1000.0)
+    g.safe = 1000.0
+    g.stats[DASH_WAIT] = 1.0
+    let (since, images, dashes): (f32, u32, u32) = (0.0, 0, 0)
+    for i in 0..1800 {
+        let (had, charges): (bool, u32) = (g.image.is_some(), g.charges)
+        // Away from the brute and back.
+        g.tick(if i % 10 == 0 { KEY_ABILITY } else { 0 })
+        g.enemies[0].x = 1000.0
+        g.x = 0.0
+        since += DT
+        if g.charges < charges { dashes += 1 }
+        if had && g.image.is_none() { since = 0.0 }
+        if !had && g.image.is_some() { assert images == 0 || since >= IMAGE_WAIT - 0.1; images += 1 }
+    }
+    assert images == 3 && dashes > 20
 }
 
 test "a mirror image casts your orbs with 20% of the power, echoes and ticks included" {
     let g = mirrored()
     g.stats[ORB_COUNT] = 2.0
-    for _ in 0..30 { run_images(mut g) }
+    for _ in 0..30 { run_image(mut g) }
     assert g.shots.len() == 2 && g.shots[0].kind is .Orb && g.shots[0].power == 0.2 && g.shots[0].x > 0.0 && g.shots[0].vy == 0.0
     g.stats[ECHO_CHANCE] = 1.0
     while g.booms.len() == 0 { run_shots(mut g) }
@@ -659,8 +678,26 @@ test "a mirror image casts your orbs with 20% of the power, echoes and ticks inc
     // Nobody in reach: it waits.
     let far = mirrored()
     far.enemies[0].x = 400.0
-    for _ in 0..60 { run_images(mut far) }
+    for _ in 0..60 { run_image(mut far) }
     assert far.shots.len() == 0
+}
+
+test "orbs of a mirror image bring no fire, poison or lightning, whatever becomes of them, but yours do" {
+    for bare in [false, true] {
+        for lingers in [false, true] {
+            let g = having(2, SP_CLUSTER, 60.0)
+            for s in [SP_BURN, SP_POISON, SP_LIGHTNING] { grant(mut g, s) }
+            if lingers { grant(mut g, SP_SINGULARITY) }
+            for s in [BURN_CHANCE, POISON_CHANCE, ZAP_CHANCE, ECHO_CHANCE] { g.stats[s] = 1.0 }
+            g.enemies[0].hp = 100000.0
+            cast_from(mut g, 0.0, 0.0, 0.0, 1.0, bare)
+            let bolts: u64 = 0
+            for _ in 0..400 { g.zaps = 0; run_shots(mut g); bolts = std.num.max(bolts, g.bolts.len()) }
+            let e: Enemy = g.enemies[0]
+            assert g.shots.len() == 0 && e.hp < 100000.0
+            assert (bolts == 0) == bare && (e.burn <= 0.0) == bare && (e.poison <= 0.0) == bare
+        }
+    }
 }
 
 test "enemies go for a mirror image instead of you and stop there, but bosses and champions don't" {
@@ -669,25 +706,14 @@ test "enemies go for a mirror image instead of you and stop there, but bosses an
         g.enemies[0].x = 0.0
         g.enemies[0].y = 60.0
         g.enemies[0].champion = champion
-        g.images[0].life = 1000.0
         g.safe = 1000.0
         for _ in 0..400 { move_enemies(mut g) }
         let e: Enemy = g.enemies[0]
         if champion { assert length(e.x + 100.0, e.y) < 20.0 } else { assert length(e.x, e.y) < e.radius() + 6.0 }
-        g.images = []
+        g.image = .None
         for _ in 0..400 { move_enemies(mut g) }
         assert length(g.enemies[0].x + 100.0, g.enemies[0].y) < 20.0
     }
-}
-
-test "there are never more mirror images than the most, and the oldest goes first" {
-    let g = having(2, SP_MIRROR, 1000.0)
-    for i in 0u64..20 {
-        g.stats[IMAGE_TIME] = 1.0 + i.to_f32()
-        leave_image(mut g)
-        assert g.images.len() <= MAX_IMAGES
-    }
-    for m in g.images { assert m.life > 8.5 }
 }
 
 test "cards for mirror images add 0.2, 0.3 or 0.4 seconds and 5, 7.5 or 10 percent, however many you have" {

@@ -58,7 +58,7 @@ pub fn run_ability(mut g: Game, keys: u32, pressed: u32) {
     if pressed & KEY_ABILITY == 0 || g.charges == 0 || g.dash > 0.0 || g.slow > 0.0 { return }
     g.charges -= 1
     // Before a dash, so it stays behind.
-    if g.has(SP_MIRROR) { leave_image(mut g) }
+    leave_image(mut g)
     match g.ability {
         .Dash => start_dash(mut g, keys)
         .Blast => blast(mut g)

@@ -1051,7 +1051,7 @@ pub fn draw(g: Game, mut px: [u32]) {
         rect(mut px, hx + (g.aim_x * far).to_i32() - 1, hy + (g.aim_y * far * TILT).to_i32() - 1, 2, 2, 0xe9f6ff)
     }
     items.push(Item { depth: hy, x: hx, y: hy, what: .Hero })
-    for m in g.images {
+    if g.image is .Some(m) {
         let (x, y): (i32, i32) = (cam.sx(m.x), cam.sy(m.y))
         // The ring around it closes in as its time runs out.
         ring(mut px, x, y, 5.0 + 11.0 * std.f32.min(1.0, m.life / g.stat(IMAGE_TIME)), 0xb9a5f5, 170)
@@ -1164,6 +1164,12 @@ priv fn hud(mut px: [u32], g: Game) {
         rect(mut px, 8, 209 - high, 15, high, 0x57507d)
     }
     draw_icon(mut px, g.ability, 10, 196, 1)
+    // A violet bar above it: bright when it would leave a mirror image, filling up until then, emptying while one is there.
+    if g.has(SP_MIRROR) {
+        let part: f32 = match g.image { .Some(m) => m.life / g.stat(IMAGE_TIME), .None => 1.0 - g.image_in / IMAGE_WAIT }
+        rect(mut px, 7, 188, 17, 4, 0x231f36)
+        rect(mut px, 8, 189, (15.0 * std.f32.clamp(part, 0.0, 1.0)).to_i32(), 2, if g.image_ready() { 0xd9c2ff } else { 0x7a68b8 })
+    }
     if g.charges == 0 { for y in 194i32..209 { for x in 8i32..23 { blend(mut px, x, y, 0x231f36, 120) } } }
     text(mut px, if g.most_charges() > 1 { "SPACE ${g.charges}" } else { "SPACE" }, 28, 199, 1, if g.charges > 0 { 0xffffff } else { 0x7d8794 })
     // Blocks ready, beside the health they protect.
