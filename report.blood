@@ -139,10 +139,10 @@ priv fn play(class: u64, p: Plan, seed: u32, mut hits: Hits) -> Game {
         }
         if g.ticks % REACTION == 0 {
             keys = steer_bot(g)
-            // Uses its ability as soon as a crowd gets close.
+            // Uses its ability as soon as a crowd gets close, or there is one at all if that leaves a mirror image.
             let close: u32 = 0
             for e in g.enemies { if length(e.x - g.x, e.y - g.y) < 45.0 { close += 1 } }
-            if close >= 4 { keys = keys | KEY_ABILITY }
+            if close >= 4 || (g.has(SP_MIRROR) && g.enemies.len() >= 4) { keys = keys | KEY_ABILITY }
         }
         g.tick(keys)
         for h in g.pickups { if h.loot is .Heart && h.life > HEART_LIFE - DT * 1.5 && h.life < HEART_LIFE { hits.hearts += 1.0 } }

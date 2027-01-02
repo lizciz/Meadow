@@ -511,7 +511,7 @@ test "poison stacks up to its limit, a new stack starts the time over, and it we
 test "poison never spreads" {
     let g = dummy(1)
     put_enemy(mut g, .Slime, 50.0, 0.0)
-    g.owned = [true; 30]
+    g.owned = [true; 31]
     g.stats[POISON_CHANCE] = 1.0
     g.stats[ZAP_CHANCE] = 1.0
     g.stats[BURN_CHANCE] = 0.0
@@ -620,7 +620,7 @@ test "a boss gives a special first, then the usual choices" {
 
 test "with every power owned, a boss gives one more upgrade instead" {
     let g = begun(5)
-    g.owned = [true; 30]
+    g.owned = [true; 31]
     g.wave = 5
     open_menu(mut g)
     assert g.phase == .Upgrade && g.picks == 2

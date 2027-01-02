@@ -916,7 +916,7 @@ priv fn draw_wave(mut px: [u32], s: Shot, x: i32, y: i32) {
 
 /// Something that stands up. Enemies go by their position in `Game.enemies`.
 @derive(Copy)
-priv enum What { Hero, Enemy(u64), Prop(Prop) }
+priv enum What { Hero, Enemy(u64), Prop(Prop), Image(Image) }
 
 @derive(Copy)
 priv struct Item { depth: i32, x: i32, y: i32, what: What }
@@ -930,23 +930,57 @@ priv fn hides_someone(items: Vec<Item>, x: i32, y: i32) -> bool {
     false
 }
 
-/// A see-through tree: draw it, then mix what was there before back in.
-priv fn draw_ghost_tree(mut px: [u32], p: Prop, x: i32, y: i32, seed: u32) {
+/// What is in a rectangle of the picture now, so it can shine through what you draw there next (see `shine_through`).
+priv fn peek(px: [u32], left: i32, top: i32, w: i32, h: i32) -> Vec<u32> {
     let before: Vec<u32> = []
-    for j in y - 46..y + 3 {
-        for i in x - 21..x + 22 {
+    for j in top..top + h {
+        for i in left..left + w {
             let seen: bool = i >= 0 && j >= 0 && i < W && j < H
             before.push(if seen { px[(j * W + i).to_u64()] } else { 0 })
         }
     }
-    draw_prop(mut px, p, x, y, seed)
+    before
+}
+
+/// Mixes `a` of 256 of what was there before back in.
+priv fn shine_through(mut px: [u32], before: Vec<u32>, left: i32, top: i32, w: i32, h: i32, a: u32) {
     let at: u64 = 0
-    for j in y - 46..y + 3 {
-        for i in x - 21..x + 22 {
-            blend(mut px, i, j, unpack(before[at]), 150)
+    for j in top..top + h {
+        for i in left..left + w {
+            blend(mut px, i, j, unpack(before[at]), a)
             at += 1
         }
     }
+}
+
+/// A see-through tree.
+priv fn draw_ghost_tree(mut px: [u32], p: Prop, x: i32, y: i32, seed: u32) {
+    let before: Vec<u32> = peek(px, x - 21, y - 46, 43, 49)
+    draw_prop(mut px, p, x, y, seed)
+    shine_through(mut px, before, x - 21, y - 46, 43, 49, 150)
+}
+
+/// A mirror image: you, but see-through and with a violet shine.
+priv fn draw_image(mut px: [u32], g: Game, m: Image, x: i32, y: i32) {
+    let size: f32 = g.stat(SIZE)
+    let half: i32 = std.num.max(22, (10.0 * size).to_i32())
+    let high: i32 = std.num.max(30, (24.0 * size).to_i32())
+    let before: Vec<u32> = peek(px, x - half, y - high, half * 2, high + 12)
+    let (ax, ay): (f32, f32) = (std.f32.cos(m.aim), std.f32.sin(m.aim))
+    let look = Look { w: HERO_W, flip: ax < 0.0, class: g.weapon }
+    let left: i32 = x - (6.0 * size).to_i32()
+    let top: i32 = y + 1 - std.f32.round(15.0 * size).to_i32()
+    let side: bool = std.f32.abs(ax) > std.f32.abs(ay)
+    blit_sized(mut px, if side { LEGS_SIDE[0] } else { LEGS_FRONT[0] }, left, top + (12.0 * size).to_i32(), size, look)
+    blit_sized(mut px, if side { HERO_SIDE } else if ay < 0.0 { HERO_UP } else { HERO_DOWN }, left, top, size, look)
+    draw_hat(mut px, g.weapon, left, top, size, look)
+    for k in 2i32..13 { rect(mut px, x + (ax * k.to_f32()).to_i32(), y - 6 + (ay * k.to_f32() * TILT).to_i32(), 2, 2, 0x8a5a2b) }
+    let (gx, gy): (i32, i32) = (x + (ax * 14.0).to_i32(), y - 6 + (ay * 14.0 * TILT).to_i32())
+    let flare: i32 = 3 + (m.swing / SWING_TIME * 4.0).to_i32()
+    oval(mut px, gx, gy, flare, flare, 0xb68cf0, 110)
+    oval(mut px, gx, gy, 3, 3, 0xd9c2ff, 256)
+    shine_through(mut px, before, x - half, y - high, half * 2, high + 12, 100)
+    oval(mut px, x, y - 9, 8, 11, 0xb9a5f5, 60 + ((g.ticks / 6) % 3) * 12)
 }
 
 /// Draws the whole frame.
@@ -1017,6 +1051,12 @@ pub fn draw(g: Game, mut px: [u32]) {
         rect(mut px, hx + (g.aim_x * far).to_i32() - 1, hy + (g.aim_y * far * TILT).to_i32() - 1, 2, 2, 0xe9f6ff)
     }
     items.push(Item { depth: hy, x: hx, y: hy, what: .Hero })
+    for m in g.images {
+        let (x, y): (i32, i32) = (cam.sx(m.x), cam.sy(m.y))
+        // The ring around it closes in as its time runs out.
+        ring(mut px, x, y, 5.0 + 11.0 * std.f32.min(1.0, m.life / g.stat(IMAGE_TIME)), 0xb9a5f5, 170)
+        items.push(Item { depth: y, x, y, what: .Image(m) })
+    }
 
     for h in g.pickups {
         // Blink before disappearing.
@@ -1036,9 +1076,10 @@ pub fn draw(g: Game, mut px: [u32]) {
     for i in items {
         match i.what {
             .Hero => draw_hero(mut px, g, i.x, i.y)
+            .Image(m) => draw_image(mut px, g, m, i.x, i.y)
             .Enemy(at) => {
                 let e: Enemy = g.enemies[at]
-                if e.kind is .King { draw_king(mut px, g.boss, e, i.x, i.y) } else if e.is_boss() { draw_boss(mut px, g, e, i.x, i.y) } else { draw_enemy(mut px, e, i.x, i.y, g.x < e.x) }
+                if e.kind is .King { draw_king(mut px, g.boss, e, i.x, i.y) } else if e.is_boss() { draw_boss(mut px, g, e, i.x, i.y) } else { draw_enemy(mut px, e, i.x, i.y, (match g.bait(e) { .Some(m) => m.x, .None => g.x }) < e.x) }
                 if e.stun > 0.0 || (e.kind is .Boar | .Rhino | .GiantBat | .Maw | .Witch && e.stage is .Recover) { draw_stars(mut px, e, i.x, i.y) }
                 draw_wounds(mut px, e, i.x, i.y)
                 draw_ailments(mut px, e, i.x, i.y - (if e.kind is .King { (g.boss.height() * 75.0).to_i32() } else { 0 }))

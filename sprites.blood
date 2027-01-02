@@ -464,6 +464,22 @@ pub const CLUSTER_ICON: str = """
     ...........
     """
 
+/// You and your copy.
+pub const MIRROR_ICON: str = """
+    ..VV....vv.
+    .VVVV..v..v
+    VVVVVVv....
+    .wwww..v..v
+    .wkwk..v.v.
+    .wwww..v..v
+    .VVVV..v..v
+    VVVVVVv....
+    VVVVVVv....
+    .VVVV..v..v
+    .V..V..v..v
+    ...........
+    """
+
 pub const HOLE_ICON: str = """
     ....vvvv...
     ..vv....vv.

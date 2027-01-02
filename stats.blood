@@ -96,7 +96,9 @@ pub const PULL_SIZE: u64 = 86
 pub const ORB_DELAY: u64 = 87
 pub const TICK_DAMAGE: u64 = 88
 pub const TICK_RATE: u64 = 89
-pub const STAT_COUNT: u64 = 90
+pub const IMAGE_TIME: u64 = 90
+pub const IMAGE_POWER: u64 = 91
+pub const STAT_COUNT: u64 = 92
 
 /// What a stat belongs to, or damage came from: the body everyone has, a boss's power, an ability, or a class's weapon.
 @derive(Copy, Eq, Show)
@@ -148,7 +150,7 @@ pub struct Stat {
     pub hi: f32
 }
 
-pub const STATS: [Stat; 90] = [
+pub const STATS: [Stat; 92] = [
     Stat { name: "DAMAGE", about: "HOW HARD EACH HIT LANDS", base: 10.0, step: 0.2, how: .Grow, lo: 1.0, hi: 999.0 },
     Stat { name: "ATTACK SPEED", brief: "ATK SPEED", about: "ATTACKS PER SECOND", base: 2.0, step: 0.12, how: .Grow, unit: .PerSecond, lo: 0.3, hi: 400.0 },
     Stat { name: "ATTACK RANGE", brief: "ATK RANGE", about: "HOW FAR AWAY YOU CAN HIT", base: 37.0, step: 0.12, lo: 15.0, hi: 260.0 },
@@ -239,6 +241,8 @@ pub const STATS: [Stat; 90] = [
     Stat { name: "ORB DELAY", about: "HOW LONG AN ORB LINGERS BEFORE IT EXPLODES", base: 2.0, step: 0.2, unit: .Seconds, source: .Staff, needs: SP_SINGULARITY, taste: true, lo: 0.1, hi: 60.0 },
     Stat { name: "TICK DAMAGE", brief: "TICK DMG", about: "DAMAGE OF EVERY TICK OF A LINGERING ORB. IGNORES ARMOR", base: 2.0, step: 0.5, how: .Grow, source: .Staff, needs: SP_SINGULARITY, lo: 1.0, hi: 999.0 },
     Stat { name: "TICK RATE", about: "HOW OFTEN A LINGERING ORB HURTS. EACH STEP HELPS A LITTLE LESS", base: 1.0, step: 0.3, how: .Plus, unit: .Ticks, source: .Staff, needs: SP_SINGULARITY, lo: 0.2, hi: 900.0 },
+    Stat { name: "IMAGE TIME", about: "HOW LONG A MIRROR IMAGE LASTS", base: 4.0, step: 0.2, unit: .Seconds, source: .Staff, needs: SP_MIRROR, lo: 0.5, hi: 60.0 },
+    Stat { name: "IMAGE POWER", brief: "IMAGE PWR", about: "DAMAGE OF THE ORBS YOUR MIRROR IMAGES CAST", base: 0.7, step: 0.12, how: .Plus, unit: .Percent, source: .Staff, needs: SP_MIRROR, lo: 0.1, hi: 10.0 },
 ]
 
 @derive(Copy, Eq, Show)

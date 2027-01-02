@@ -1,0 +1,87 @@
+/// Mirror Image, a mage special: using your ability leaves a copy of you where you stand. For a while it casts your orbs
+/// with part of your power, and enemies go for it instead of you. Nothing can hurt it.
+namespace meadow
+
+@derive(Copy)
+pub struct Image {
+    pub x: f32
+    pub y: f32
+    /// Seconds left.
+    pub life: f32
+    pub cooldown: f32 = 0.3
+    /// Which way it casts, in radians, and seconds left of showing that.
+    pub aim: f32
+    pub swing: f32 = 0.0
+}
+
+/// Every one of them looks for targets, and every enemy looks at all of them, so there can't be any number. Only many dashes
+/// and very long lives together get here.
+pub const MAX_IMAGES: u64 = 12
+
+/// Leaves a copy of you where you are.
+pub fn leave_image(mut g: Game) {
+    if g.images.len() >= MAX_IMAGES {
+        let oldest: u64 = 0
+        for i in 0..g.images.len() { if g.images[i].life < g.images[oldest].life { oldest = i } }
+        vanish(mut g, oldest)
+    }
+    let (x, y, aim, life): (f32, f32, f32, f32) = (g.x, g.y, g.aim, g.stat(IMAGE_TIME))
+    g.images.push(Image { x, y, life, aim })
+    burst(mut g, x, y, 10, 0xb9a5f5)
+}
+
+priv fn vanish(mut g: Game, i: u64) {
+    let m: Image = g.images[i]
+    burst(mut g, m.x, m.y, 10, 0xb9a5f5)
+    let last: u64 = g.images.len() - 1
+    g.images[i] = g.images[last]
+    g.images.truncate(last)
+}
+
+/// Lets every copy cast as often and as far as you do. It needs no time to turn.
+pub fn run_images(mut g: Game) {
+    let i: u64 = 0
+    while i < g.images.len() {
+        let m: Image = g.images[i]
+        m.life -= DT
+        m.cooldown = std.f32.max(0.0 - DT, m.cooldown - DT)
+        m.swing = std.f32.max(0.0, m.swing - DT)
+        g.images[i] = m
+        if m.life <= 0.0 { vanish(mut g, i); continue }
+        let casts: u32 = 0
+        while m.cooldown <= 0.0 && casts < MAX_SWINGS {
+            let .Some(aim) = aim_from(g, m.x, m.y) else { m.cooldown = 0.0; break }
+            m.aim = aim
+            m.swing = SWING_TIME
+            m.cooldown += 1.0 / g.attack_speed()
+            casts += 1
+            let power: f32 = g.stat(IMAGE_POWER)
+            cast_from(mut g, m.x, m.y, aim, power)
+        }
+        g.images[i] = m
+        i += 1
+    }
+}
+
+/// The direction from (`x`, `y`) to the nearest enemy, if your orbs would get there.
+priv fn aim_from(g: Game, x: f32, y: f32) -> Option<f32> {
+    let best: f32 = g.reach() * 0.95
+    let aim: Option<f32> = .None
+    for e in g.enemies {
+        let gap: f32 = length(e.x - x, e.y - y) - e.radius()
+        if g.can_target(e) && gap < best { best = gap; aim = .Some(std.f32.atan2(e.y - y, e.x - x)) }
+    }
+    aim
+}
+
+/// Where `e` thinks you are: at your nearest copy if there is one. Bosses and champions see through that.
+pub fn Game.bait(g: Game, e: Enemy) -> Option<Image> {
+    if e.is_great() || g.is_over() { return .None }
+    let best: f32 = std.f32.MAX
+    let at: Option<Image> = .None
+    for m in g.images {
+        let d: f32 = length(m.x - e.x, m.y - e.y)
+        if d < best { best = d; at = .Some(m) }
+    }
+    at
+}

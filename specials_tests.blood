@@ -616,3 +616,76 @@ test "lightning starts at the arrow, knife or explosion that hit, but at the her
         }
     }
 }
+
+/// A mage with a mirror image who just used the shockwave at (0, 0) and then went to (-100, 0), with a brute at 100.
+priv fn mirrored() -> Game {
+    let g = having(2, SP_MIRROR, 100.0)
+    g.enemies[0].hp = 1000.0
+    leave_image(mut g)
+    g.x = -100.0
+    g.cooldown = 1000.0
+    g
+}
+
+test "every ability leaves a mirror image, where a dash began, and only if you have the special" {
+    for own in [false, true] {
+        for a in 0u64..3 {
+            let g = having(2, SP_ORBIT, 1000.0)
+            choose_ability(mut g, a)
+            if own { grant(mut g, SP_MIRROR) }
+            g.face = .Right
+            g.tick(KEY_ABILITY)
+            run(mut g, 0, 12)
+            assert g.images.len() == (if own { 1 } else { 0 }) && (g.x > 50.0) == (a == 0)
+            if own { assert g.images[0].x == 0.0 && g.images[0].y == 0.0 }
+            run(mut g, 0, 240)
+            assert g.images.len() == 0
+        }
+    }
+}
+
+test "a mirror image casts your orbs with 70% of the power, echoes and ticks included" {
+    let g = mirrored()
+    g.stats[ORB_COUNT] = 2.0
+    for _ in 0..30 { run_images(mut g) }
+    assert g.shots.len() == 2 && g.shots[0].kind is .Orb && g.shots[0].power == 0.7 && g.shots[0].x > 0.0 && g.shots[0].vy == 0.0
+    g.stats[ECHO_CHANCE] = 1.0
+    while g.booms.len() == 0 { run_shots(mut g) }
+    for s in g.shots { assert s.power == 0.7 }
+    let tick = lingering(.Brute)
+    tick.shots[0].power = 0.5
+    for _ in 0..40 { run_shots(mut tick) }
+    assert tick.enemies[0].hp == 999.0
+    // Nobody in reach: it waits.
+    let far = mirrored()
+    far.enemies[0].x = 400.0
+    for _ in 0..60 { run_images(mut far) }
+    assert far.shots.len() == 0
+}
+
+test "enemies go for a mirror image instead of you and stop there, but bosses and champions don't" {
+    for champion in [false, true] {
+        let g = mirrored()
+        g.enemies[0].x = 0.0
+        g.enemies[0].y = 60.0
+        g.enemies[0].champion = champion
+        g.images[0].life = 1000.0
+        g.safe = 1000.0
+        for _ in 0..400 { move_enemies(mut g) }
+        let e: Enemy = g.enemies[0]
+        if champion { assert length(e.x + 100.0, e.y) < 20.0 } else { assert length(e.x, e.y) < e.radius() + 6.0 }
+        g.images = []
+        for _ in 0..400 { move_enemies(mut g) }
+        assert length(g.enemies[0].x + 100.0, g.enemies[0].y) < 20.0
+    }
+}
+
+test "there are never more mirror images than the most, and the oldest goes first" {
+    let g = having(2, SP_MIRROR, 1000.0)
+    for i in 0u64..20 {
+        g.stats[IMAGE_TIME] = 1.0 + i.to_f32()
+        leave_image(mut g)
+        assert g.images.len() <= MAX_IMAGES
+    }
+    for m in g.images { assert m.life > 8.5 }
+}

@@ -191,7 +191,10 @@ pub fn attack(mut g: Game) {
         g.swing = if g.weapon is .Dagger { STAB_TIME } else { SWING_TIME }
         match g.weapon {
             .Bow => shoot(mut g, range)
-            .Staff => cast(mut g, range)
+            .Staff => {
+                let (x, y, aim): (f32, f32, f32) = (g.x, g.y, g.aim)
+                cast_from(mut g, x, y, aim, 1.0)
+            }
             .Dagger => if g.throws() { throw_knife(mut g, range) } else { stab(mut g, range) }
             _ => strike(mut g, range)
         }
@@ -391,13 +394,13 @@ priv fn throw_knife(mut g: Game, range: f32) {
     })
 }
 
-/// Sends out `n` copies of `shot`: the first straight ahead, the others fanned out on both sides.
-priv fn fan(mut g: Game, shot: Shot, n: u32, speed: f32, gap: f32) {
+/// Sends out `n` copies of `shot`: the first straight towards `aim`, the others fanned out on both sides.
+priv fn fan(mut g: Game, aim: f32, shot: Shot, n: u32, speed: f32, gap: f32) {
     let apart: f32 = std.f32.min(gap, std.f32.TAU / n.to_f32())
     for k in 0..n {
         if g.shots.len() >= MAX_SHOTS { return }
         let side: f32 = if k % 2 == 0 { g.sweep } else { 0.0 - g.sweep }
-        let a: f32 = g.aim + side * ((k + 1) / 2).to_f32() * apart
+        let a: f32 = aim + side * ((k + 1) / 2).to_f32() * apart
         let s: Shot = shot
         s.vx = std.f32.cos(a) * speed
         s.vy = std.f32.sin(a) * speed
@@ -412,7 +415,8 @@ priv fn shoot(mut g: Game, range: f32) {
         pierce: whole(g.stat(PIERCE)), splits: g.has(SP_SPLIT)
     }
     let first: u64 = g.shots.len()
-    fan(mut g, arrow, whole(g.stat(ARROWS)), g.stat(ARROW_SPEED), 0.15)
+    let aim: f32 = g.aim
+    fan(mut g, aim, arrow, whole(g.stat(ARROWS)), g.stat(ARROW_SPEED), 0.15)
     if g.has(SP_HEAVY) && (g.idle >= 1.0 || g.swings % 5 == 0) && first < g.shots.len() {
         g.shots[first].power = HEAVY_POWER
         g.shots[first].pierce = 1000
@@ -421,10 +425,11 @@ priv fn shoot(mut g: Game, range: f32) {
     }
 }
 
-priv fn cast(mut g: Game, range: f32) {
+/// Casts your orbs from (`x`, `y`) towards `aim`, with `power` times your damage.
+pub fn cast_from(mut g: Game, x: f32, y: f32, aim: f32, power: f32) {
     g.say(CAST)
-    let orb = Shot { kind: .Orb, x: g.x + g.aim_x * 8.0, y: g.y + g.aim_y * 8.0, left: range * 1.15 }
-    fan(mut g, orb, whole(g.stat(ORB_COUNT)), g.stat(ORB_SPEED), 0.32)
+    let orb = Shot { kind: .Orb, x: x + std.f32.cos(aim) * 8.0, y: y + std.f32.sin(aim) * 8.0, left: g.reach() * 1.15, power }
+    fan(mut g, aim, orb, whole(g.stat(ORB_COUNT)), g.stat(ORB_SPEED), 0.32)
 }
 
 /// Moves everything in the air.
@@ -598,7 +603,7 @@ priv fn go_off(mut g: Game, s: Shot) {
     let wait: f32 = ECHO_GAP
     while chance > 0.0 {
         if roll(mut g) < chance && g.shots.len() < MAX_SHOTS {
-            g.shots.push(Shot { kind: .Echo, x: s.x, y: s.y, left: wait })
+            g.shots.push(Shot { kind: .Echo, x: s.x, y: s.y, left: wait, power: s.power })
             wait += ECHO_GAP
         }
         chance -= 1.0
@@ -643,7 +648,7 @@ priv fn linger(mut g: Game, mut s: Shot) -> bool {
         for i in 0..g.enemies.len() {
             let e: Enemy = g.enemies[i]
             if !g.can_hit(e) || length(e.x - s.x, e.y - s.y) - e.radius() - ORB_RADIUS > g.stat(BURST_SIZE) { continue }
-            lose_health(mut g, i, g.stat(TICK_DAMAGE), g.stat(TICK_DAMAGE), false, .Always)
+            lose_health(mut g, i, g.stat(TICK_DAMAGE) * s.power, g.stat(TICK_DAMAGE) * s.power, false, .Always)
             afflict_from(mut g, i, LINGER_ODDS, s.x, s.y)
         }
     }

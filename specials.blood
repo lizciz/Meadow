@@ -38,7 +38,8 @@ pub const SP_PUSH: u64 = 26
 pub const SP_TEAR: u64 = 27
 pub const SP_STAND: u64 = 28
 pub const SP_ROOTS: u64 = 29
-pub const SPECIAL_COUNT: u64 = 30
+pub const SP_MIRROR: u64 = 30
+pub const SPECIAL_COUNT: u64 = 31
 
 pub struct Special {
     pub name: str
@@ -56,7 +57,7 @@ pub struct Special {
     pub from: u32 = 1
 }
 
-pub const SPECIALS: [Special; 30] = [
+pub const SPECIALS: [Special; 31] = [
     Special { name: "BURN", about: "FIRE LASTS LONG AND IGNORES ARMOR. IT SPREADS TO OTHERS AND STAYS WHERE THEY DIE", icon: FLAME, color: 0xff9a3d }
     Special { name: "POISON", about: "EVERY STACK OF POISON HURTS MORE. IT IGNORES ARMOR BUT WEARS OFF FAST", icon: DROP, color: 0x9be34a }
     Special { name: "LIGHTNING", about: "STRIKES AT ONCE AND JUMPS BETWEEN ENEMIES. YOUR WEAPON ADDS TO ITS DAMAGE", icon: SPARK, color: 0x8fd8ff }
@@ -87,6 +88,7 @@ pub const SPECIALS: [Special; 30] = [
     Special { name: "TEARING FIELD", about: "YOUR FIELD HURTS EVERYONE IN IT ONCE A SECOND AND MAY SPREAD WHAT YOUR HITS DO", icon: TEAR_ICON, color: 0xb9a5f5, needs: SP_FIELD }
     Special { name: "STAND GROUND", about: "GET 1 ARMOR EVERY HALF SECOND YOU STAND STILL. UP TO 10 TIMES. WALKING LOSES IT", icon: STAND_ICON, color: 0xc9b28a }
     Special { name: "DEEP ROOTS", about: "STANDING YOUR GROUND ALSO GIVES 4% DAMAGE AND ATTACK SPEED AND SOME REGEN EACH TIME", icon: ROOTS_ICON, color: 0xc9b28a, needs: SP_STAND }
+    Special { name: "MIRROR IMAGE", about: "YOUR ABILITY LEAVES A COPY OF YOU THAT CASTS ORBS. MOST ENEMIES GO FOR IT INSTEAD", icon: MIRROR_ICON, color: 0xb9a5f5, class: .Staff }
 ]
 
 pub const GIFT_CARDS: u64 = 3
@@ -244,6 +246,7 @@ pub fn run_specials(mut g: Game) {
         g.roots = if g.walking || g.dash > 0.0 { std.f32.max(0.0, g.roots - MOST_ROOTS * DT) } else { std.f32.min(MOST_ROOTS, g.roots + 2.0 * DT) }
     }
     if g.has(SP_ORBIT) { run_orbiters(mut g) }
+    run_images(mut g)
     if g.has(SP_PUSH) { push_out(mut g) }
     if g.has(SP_TEAR) { tear(mut g) }
 }

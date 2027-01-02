@@ -75,6 +75,7 @@ How the game got this way, and what is still open, is in `PLAN.md`.
 | `weapons.blood` | The four classes: where their stats start and how each attacks |
 | `enemies.blood` | Every kind of enemy in one table, the themes of waves, and how each attacks |
 | `specials.blood` | The special upgrades bosses give, and those that run on their own |
+| `mirror.blood` | The copies a mage's Mirror Image leaves |
 | `effects.blood` | Burn, poison, lightning and bleeding |
 | `defense.blood` | Armor, healing, thorns, shield and heart rush |
 | `abilities.blood` | Dash, shockwave and slow time |

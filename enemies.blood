@@ -749,7 +749,10 @@ priv fn bramble(mut g: Game, mut e: Enemy, dx: f32, dy: f32, d: f32, speed: f32)
 /// Lobs a spiky ball at where you are or where you are heading; a champion adds one on either side.
 priv fn lob_burrs(mut g: Game, e: Enemy) {
     g.say(THROW)
-    let (x, y): (f32, f32) = (g.x + g.step_x * BURR_TIME * e.to_x, g.y + g.step_y * BURR_TIME * e.to_x)
+    let (x, y): (f32, f32) = match g.bait(e) {
+        .Some(m) => (m.x, m.y)
+        .None => (g.x + g.step_x * BURR_TIME * e.to_x, g.y + g.step_y * BURR_TIME * e.to_x)
+    }
     let d: f32 = std.f32.max(length(x - e.x, y - e.y), 0.01)
     for k in -1i32..2 {
         if k != 0 && !e.champion { continue }
@@ -889,8 +892,10 @@ pub fn move_enemies(mut g: Game) {
         e.flash = std.f32.max(0.0, e.flash - DT)
         // The king stands still to crouch, and `run_boss` moves him through the air.
         if e.kind is .King && !(g.boss.act is .Walk) { g.enemies[i] = e; continue }
-        let dx: f32 = g.x - e.x
-        let dy: f32 = g.y - e.y
+        let bait: Option<Image> = g.bait(e)
+        let (tx, ty): (f32, f32) = match bait { .Some(m) => (m.x, m.y), .None => (g.x, g.y) }
+        let dx: f32 = tx - e.x
+        let dy: f32 = ty - e.y
         let d: f32 = std.f32.max(length(dx, dy), 0.01)
         let (vx, vy): (f32, f32) = if e.kind is .Drifter {
             let way: f32 = if over || e.fear > 0.0 { -1.0 } else { 1.0 }
@@ -900,6 +905,8 @@ pub fn move_enemies(mut g: Game) {
             let away: f32 = e.kind.speed() * gait(e) * pace * (if over { -0.6 } else { -1.8 })
             (dx / d * away, dy / d * away)
         } else { steer(mut g, mut e, dx / d, dy / d, d, pace) }
+        // At a copy of you they stop, as there is nobody to run into. Not in the middle of a charge.
+        if bait.is_some() && e.fear <= 0.0 && !(e.stage is .Strike) && !(e.kind is .Drifter) && d < e.radius() + 4.0 { vx = 0.0; vy = 0.0 }
         e.fear = std.f32.max(0.0, e.fear - DT)
         let charging: bool = e.kind is .Boar && e.stage is .Strike
         vx += e.kx

@@ -1,3 +1,19 @@
+# Mirror Image (version 0.9.0)
+
+Made 2027-01-02, as the mage lost chaos orbs as a special of their own. Using any ability leaves a copy of you where you stood:
+
+- **It casts your orbs** as often and as far as you do, for 70% of the damage. Singularity, cluster and echoes work on them too.
+- **Ordinary enemies go for the nearest copy instead of you.** Bosses and champions don't. Nothing can hurt it, and it lasts 4 seconds.
+- **Cards:** Image Time (+20%) and Image Power (+12%).
+- **At most 12 at once,** to keep the game fast. Only many dashes and a very long image time get there.
+
+Of 80 bot runs that take it first, 48 reach wave 31 if they use their ability often, and 41 if only when surrounded. The other mage
+specials get to 45 to 54. Copies that last 6 seconds did a little better (51), but with a 4-second dash there would nearly always be two.
+**To watch in playtests:** with the dash there is nearly always one copy. If that makes ordinary enemies harmless, let them only go for
+a copy that is nearer than you.
+
+Other ideas, for later: frost that freezes and shatters, a trail of runes that explode, and enemies that explode when an explosion kills them.
+
 # Singularity (version 0.8.0)
 
 Made 2027-01-02. Singularity and chaos orbs were one special in two halves, so now they are one. There are no chaos orbs any more, and no
