@@ -99,6 +99,8 @@ test "specials to start with bring what they build on, and never what you can't 
     assert g.phase is .Fight && g.wave == 1 && !g.has(SP_SINGULARITY) && g.has(SP_PUSH) && g.has(SP_FIELD)
     let m = late(2, 1, [SP_CHAOS, SP_CLUSTER])
     assert m.has(SP_CHAOS) && !m.has(SP_CLUSTER)
+    let all = late(2, 1, [SP_CHAOS, SP_CLUSTER, SP_SINGULARITY])
+    assert all.has(SP_CHAOS) && all.has(SP_CLUSTER) && all.has(SP_SINGULARITY)
     // Every one of them works by its name alone.
     for i in 0..SPECIAL_COUNT { assert special_named(SPECIALS[i].name) == .Some(i) }
     assert special_named("chaos-orbs") == .Some(SP_CHAOS) && special_named("Singularity ") == .Some(SP_SINGULARITY)
@@ -576,7 +578,29 @@ test "with a singularity, a chaos orb pulls from farther away, stops at the end 
     assert g.shots.len() == 0 && g.booms.len() == 1
 }
 
-test "chaos orbs and cluster exclude each other, but chaos orbs and a singularity don't" {
+test "with a cluster too, a chaos orb explodes into small orbs that don't pull or stop" {
+    for rounds in [1.0f32, 2.0f32] {
+        let g = in_chaos(.Brute)
+        grant(mut g, SP_SINGULARITY)
+        grant(mut g, SP_CLUSTER)
+        g.stats[CLUSTER_ROUNDS] = rounds
+        g.stats[CLUSTER_ORBS] = 3.0
+        g.enemies[0].x = 1000.0
+        g.shots[0].left = 0.1
+        while g.booms.len() == 0 { assert g.shots.len() == 1; run_shots(mut g) }
+        assert g.shots.len() == 3
+        for s in g.shots { assert s.kind is .Orb && s.round == 1 && close_to(s.power, 0.4) }
+        let most: u64 = 0
+        for _ in 0..120 {
+            run_shots(mut g)
+            most = std.num.max(most, g.shots.len())
+            for s in g.shots { assert s.hang == 0.0 }
+        }
+        assert g.shots.len() == 0 && most == (if rounds == 1.0 { 3 } else { 9 })
+    }
+}
+
+test "chaos orbs and cluster only go together with a singularity" {
     let g = as_class(2, 90.0)
     g.wave = 20
     assert g.may_get(SP_CHAOS) && g.may_get(SP_CLUSTER) && g.may_get(SP_SINGULARITY)
@@ -585,6 +609,11 @@ test "chaos orbs and cluster exclude each other, but chaos orbs and a singularit
     g.owned = [false; 31]
     g.owned[SP_CLUSTER] = true
     assert !g.may_get(SP_CHAOS) && g.may_get(SP_SINGULARITY)
+    g.owned[SP_SINGULARITY] = true
+    assert g.may_get(SP_CHAOS)
+    g.owned[SP_CLUSTER] = false
+    g.owned[SP_CHAOS] = true
+    assert g.may_get(SP_CLUSTER)
 }
 
 test "lightning starts at the arrow, knife or explosion that hit, but at the hero for a sword" {

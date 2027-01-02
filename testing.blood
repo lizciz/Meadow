@@ -26,14 +26,15 @@ pub fn start_with(mut g: Game, i: u64) {
 /// Special `i` and what it builds on, unless your class or another special rules it out.
 priv fn give(mut g: Game, i: u64) {
     if g.owned[i] || (!(SPECIALS[i].class is .Always) && SPECIALS[i].class != g.weapon) { return }
-    for k in 0..SPECIAL_COUNT { if g.owned[k] && clash(i, k) { return } }
+    if g.clashes(i) { return }
     for base in [SPECIALS[i].needs, SPECIALS[i].also] { if base != NONE { give(mut g, base) } }
     grant(mut g, i)
 }
 
 /// Called when a run begins. For a later start you first choose what you would have had by then.
 pub fn head_start(mut g: Game) {
-    for i in g.start_specials.clone() { give(mut g, i) }
+    // Twice, as a later one may allow an earlier one.
+    for _ in 0..2 { for i in g.start_specials.clone() { give(mut g, i) } }
     if g.start_wave < 2 { return }
     g.wave = g.start_wave - 1
     // The king has been here.

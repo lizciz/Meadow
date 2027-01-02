@@ -51,8 +51,9 @@ pub struct Special {
     /// Specials you must own first.
     pub needs: u64 = NONE
     pub also: u64 = NONE
-    /// Specials it can't go with; that holds the other way round too.
+    /// A special it can't go with, unless you own `unless`; that holds the other way round too.
     pub not_with: u64 = NONE
+    pub unless: u64 = NONE
     /// Needs any one of burn, poison and lightning.
     pub needs_power: bool = false
     /// The first wave whose boss may offer it.
@@ -90,8 +91,8 @@ pub const SPECIALS: [Special; 31] = [
     Special { name: "TEARING FIELD", about: "YOUR FIELD HURTS EVERYONE IN IT ONCE A SECOND AND MAY SPREAD WHAT YOUR HITS DO", icon: TEAR_ICON, color: 0xb9a5f5, needs: SP_FIELD }
     Special { name: "STAND GROUND", about: "GET 1 ARMOR EVERY HALF SECOND YOU STAND STILL. UP TO 10 TIMES. WALKING LOSES IT", icon: STAND_ICON, color: 0xc9b28a }
     Special { name: "DEEP ROOTS", about: "STANDING YOUR GROUND ALSO GIVES 4% DAMAGE AND ATTACK SPEED AND SOME REGEN EACH TIME", icon: ROOTS_ICON, color: 0xc9b28a, needs: SP_STAND }
-    // It has no explosions along its way, and cluster is about nothing else.
-    Special { name: "CHAOS ORBS", about: "ORBS GROW AND DRIFT SLOWLY THROUGH EVERYONE. NO EXPLOSION BUT ALL CLOSE BY GET HURT", icon: CHAOS_ICON, color: 0x5fe0e8, class: .Staff, not_with: SP_CLUSTER }
+    // Cluster needs explosions, which chaos orbs only have with a singularity.
+    Special { name: "CHAOS ORBS", about: "ORBS GROW AND DRIFT SLOWLY THROUGH EVERYONE. NO EXPLOSION BUT ALL CLOSE BY GET HURT", icon: CHAOS_ICON, color: 0x5fe0e8, class: .Staff, not_with: SP_CLUSTER, unless: SP_SINGULARITY }
 ]
 
 pub const GIFT_CARDS: u64 = 3
@@ -131,9 +132,16 @@ pub fn Game.in_play(g: Game, ix: u64) -> bool {
 /// Whether a special builds on one you own.
 pub fn is_follow_up(i: u64) -> bool { SPECIALS[i].needs != NONE || SPECIALS[i].needs_power }
 
-/// Whether specials `a` and `b` can't go together.
-pub fn clash(a: u64, b: u64) -> bool {
-    SPECIALS[a].not_with == b || SPECIALS[b].not_with == a
+/// Whether special `i` can't go with one you own.
+pub fn Game.clashes(g: Game, i: u64) -> bool {
+    for k in 0..SPECIAL_COUNT {
+        if g.owned[k] && (g.excludes(i, k) || g.excludes(k, i)) { return true }
+    }
+    false
+}
+
+priv fn Game.excludes(g: Game, a: u64, b: u64) -> bool {
+    SPECIALS[a].not_with == b && (SPECIALS[a].unless == NONE || !g.owned[SPECIALS[a].unless])
 }
 
 /// What special `i` would do for you.
@@ -169,7 +177,7 @@ pub fn Game.may_get(g: Game, i: u64) -> bool {
     if !(SPECIALS[i].class is .Always) && SPECIALS[i].class != g.weapon { return false }
     if SPECIALS[i].needs != NONE && !g.owned[SPECIALS[i].needs] { return false }
     if SPECIALS[i].also != NONE && !g.owned[SPECIALS[i].also] { return false }
-    for k in 0..SPECIAL_COUNT { if g.owned[k] && clash(i, k) { return false } }
+    if g.clashes(i) { return false }
     if SPECIALS[i].needs_power && !g.has(SP_BURN) && !g.has(SP_POISON) && !g.has(SP_LIGHTNING) { return false }
     // Patience is wasted on someone who nearly always crits.
     i != SP_PATIENCE || g.stat(CRIT_CHANCE) < 0.8

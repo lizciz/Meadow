@@ -7,7 +7,7 @@ namespace meadow
 
 /// The version of the game, as major.minor.revision. Raise it with every change players can notice: the revision for
 /// fixes and new numbers, minor for something new. A new version on `main` becomes a release of its own.
-pub const VERSION: str = "0.6.0"
+pub const VERSION: str = "0.7.0"
 
 pub const DT: f32 = 0.016666668
 /// Half the visible world, in world units. Enemies spawn just outside it.

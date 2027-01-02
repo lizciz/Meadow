@@ -11,6 +11,10 @@ upgrade and cast 35% as often, which was a different way to play and no better. 
 **Together with chaos orbs** (new): they pull everyone along, stop at the end, go on hurting for the orb delay and explode. Bots get to
 wave 26.4 with both, and to 26.0 with chaos orbs alone.
 
+**With cluster as well** (version 0.7.0): the explosion at the end throws out the small orbs, which neither pull nor stop. Chaos orbs and
+cluster still can't go together without a singularity, as there is no explosion then. Bots get to wave 26.2 with all three, and to 26.2
+without the cluster in the same test.
+
 Bots that get it from the first boss end at wave 23.6 on average, against 25.1 when they pick freely: about the same, as
 a few waves are chance.
 

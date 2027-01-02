@@ -607,7 +607,7 @@ priv fn fly_orb(mut g: Game, mut s: Shot) -> bool {
 }
 
 /// Moves a chaos orb one tick. It grows, goes through everyone and hurts all in reach again and again. With a singularity
-/// it pulls them along, and in the end it stops, goes on for the orb delay and explodes.
+/// it pulls them along, and in the end it stops, goes on for the orb delay and explodes, with a cluster into small orbs.
 priv fn drift(mut g: Game, mut s: Shot) -> bool {
     s.x += s.vx * DT
     s.y += s.vy * DT
@@ -645,7 +645,12 @@ priv fn drift(mut g: Game, mut s: Shot) -> bool {
         s.left = g.stat(ORB_DELAY)
         return false
     }
-    if singular { explode(mut g, s) }
+    if singular {
+        explode(mut g, s)
+        // Its round only says that it has stopped: the small ones are the first.
+        s.round = 0
+        if g.has(SP_CLUSTER) { scatter(mut g, s) }
+    }
     true
 }
 
