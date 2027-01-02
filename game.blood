@@ -7,7 +7,7 @@ namespace meadow
 
 /// The version of the game, as major.minor.revision. Raise it with every change players can notice: the revision for
 /// fixes and new numbers, minor for something new. A new version on `main` becomes a release of its own.
-pub const VERSION: str = "0.7.1"
+pub const VERSION: str = "0.8.0"
 
 pub const DT: f32 = 0.016666668
 /// Half the visible world, in world units. Enemies spawn just outside it.
@@ -105,13 +105,13 @@ pub struct Prop { pub kind: PropKind, pub x: f32, pub y: f32, pub r: f32 }
 
 pub struct Game {
     pub phase: Phase = .Class
-    pub stats: [f32; 88]
+    pub stats: [f32; 90]
     /// Your class, named by its weapon.
     pub weapon: Source = .Sword
     /// The ability chosen last time, as a position in `ABILITIES`.
     pub last_ability: u64 = 0
     /// Which of `SPECIALS` you have.
-    pub owned: [bool; 31] = [false; 31]
+    pub owned: [bool; 30] = [false; 30]
     /// The specials a boss offers now, and how often you can still have others instead.
     pub gifts: Vec<u64> = []
     pub gift_rolls: u32 = 0
@@ -260,7 +260,7 @@ pub struct Game {
 pub fn Game.new(seed: u32) -> Game { fresh(seed, seed | 1, 0) }
 
 priv fn fresh(seed: u32, rng: u32, best: u32) -> Game {
-    let stats: [f32; 88] = [0.0; 88]
+    let stats: [f32; 90] = [0.0; 90]
     for i in 0..STAT_COUNT { stats[i] = STATS[i].base }
     let g = Game { stats, hp: stats[MAX_HEALTH], rerolls: START_REROLLS, best, seed, rng }
     let first: u32 = champion_wave(mut g, FIRST_CHAMPION)

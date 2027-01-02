@@ -1,27 +1,28 @@
-# Singularity (version 0.6.0)
+# Singularity (version 0.8.0)
 
-Made 2027-01-01, in three tries. It pulled far too hard at first: 135 px/s within 85 px. Then it became one slow orb that grew with every orb
-upgrade and cast 35% as often, which was a different way to play and no better. Now it is the normal orb with a pull:
+Made 2027-01-02. Singularity and chaos orbs were one special in two halves, so now they are one. There are no chaos orbs any more, and no
+specials that exclude each other.
 
-- **Orbs fly, hit and come as fast as always,** and more orbs are more orbs again.
-- **The pull** works in flight too: 60 px/s in the middle, 18 at the edge, within 70 px. Slow enemies close by are held, others slowed down.
-- **Its own cards,** only once you have it: Orb Pull (+10%, was +40%), Pull Size (+10%) and Orb Delay (+20%, from 0.6 s).
-- **Other orbs keep their faint pull** of 25 px/s, which can't be upgraded.
+- **Flight:** the normal orb, as fast and as far as always. It pulls a little on its way.
+- **Where it hits, or at the end of its way, it lingers:** it goes slowly from enemy to enemy (40% of its speed, half of that inside
+  someone), pulls them in and hurts everyone within its burst size. Lightning strikes from it.
+- **After the orb delay** (2 s) it explodes like any orb, with cluster and echoes.
+- **Ticks do a set amount:** 2 damage, once a second and right where it hits. They ignore armor and never crit, and your damage doesn't count. Each
+  has a quarter of a hit's chance to set off burn, poison and lightning.
+- **Cards:** Tick Damage (+1), Tick Rate (ticks are the square root of the stat, so twice as many take four times as much), Orb Delay (+20%),
+  Orb Pull and Pull Size (+10%). 10 damage every half second takes about 13 average cards.
 
-**Together with chaos orbs** (new): they pull everyone along, stop at the end, go on hurting for the orb delay and explode. Bots get to
-wave 26.4 with both, and to 26.0 with chaos orbs alone.
+| 80 bot runs, first special | Mean wave | Runs reaching 31 |
+|---|---|---|
+| Singularity | 31.5 | 54 |
+| Singularity, then cluster | 31.4 | 55 |
+| Cluster | 30.8 | 51 |
+| Free choice (version 0.7) | 30.4 | 47 |
+| Orbiting orbs | 29.4 | 45 |
 
-**With cluster as well** (version 0.7.0): the explosion at the end throws out the small orbs, which neither pull nor stop. Chaos orbs and
-cluster still can't go together without a singularity, as there is no explosion then. Bots get to wave 26.2 with all three, and to 26.2
-without the cluster in the same test.
+Runs stop at wave 41 here. A few waves are chance. Before this, singularity and chaos orbs together came to 34.4.
 
-**Chaos orbs seek enemies** (version 0.7.1), with or without a singularity: they turn towards the nearest one, go through them at half speed and
-turn back. Attack range is how long they last. With a singularity, 17% of them used to explode out of reach of a living enemy they had
-gone through; now 1% do. They got stronger: of 80 bot runs 66 reach wave 31 with chaos orbs alone (56 before, 47 with free choice), and 65
-with a singularity too (58 before). If that is too much, lower `CHAOS_SHARE`. Hurrying while nobody is near was tried and changed little.
-
-Bots that get it from the first boss end at wave 23.6 on average, against 25.1 when they pick freely: about the same, as
-a few waves are chance.
+Tried earlier: a much stronger pull (135 px/s), which gave enemies no chance; and one slow orb cast 35% as often, which was no fun.
 
 # Plan: tougher bosses, waves with a theme, four new enemies
 

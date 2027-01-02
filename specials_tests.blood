@@ -97,13 +97,11 @@ test "a late start lets you choose a special for every boss and an upgrade for e
 test "specials to start with bring what they build on, and never what you can't have" {
     let g = late(0, 1, [SP_SINGULARITY, SP_PUSH])
     assert g.phase is .Fight && g.wave == 1 && !g.has(SP_SINGULARITY) && g.has(SP_PUSH) && g.has(SP_FIELD)
-    let m = late(2, 1, [SP_CHAOS, SP_CLUSTER])
-    assert m.has(SP_CHAOS) && !m.has(SP_CLUSTER)
-    let all = late(2, 1, [SP_CHAOS, SP_CLUSTER, SP_SINGULARITY])
-    assert all.has(SP_CHAOS) && all.has(SP_CLUSTER) && all.has(SP_SINGULARITY)
+    let m = late(2, 1, [SP_SINGULARITY, SP_CLUSTER])
+    assert m.has(SP_SINGULARITY) && m.has(SP_CLUSTER)
     // Every one of them works by its name alone.
     for i in 0..SPECIAL_COUNT { assert special_named(SPECIALS[i].name) == .Some(i) }
-    assert special_named("chaos-orbs") == .Some(SP_CHAOS) && special_named("Singularity ") == .Some(SP_SINGULARITY)
+    assert special_named("force-field") == .Some(SP_FIELD) && special_named("Singularity ") == .Some(SP_SINGULARITY)
     assert special_named("fireball") == .None && special_named("") == .None
 }
 
@@ -215,24 +213,29 @@ test "a cluster throws out small orbs, for at most two rounds" {
 priv fn singular() -> Game {
     let g = having(2, SP_SINGULARITY, 60.0)
     g.stats[ORB_PULL] = 60.0
+    g.enemies[0].hp = 1000.0
     put_enemy(mut g, .Slime, 42.0, 30.0)
     put_enemy(mut g, .Slime, 42.0, 60.0)
     g.shots.push(Shot { kind: .Orb, x: 0.0, y: 0.0, vx: 110.0, left: 100.0 })
     g
 }
 
-test "a singularity pulls in flight, stops at the first enemy, pulls on and then explodes" {
+test "an orb of a singularity flies as always, lingers where it hits, and explodes when its time is up" {
     let g = singular()
-    while g.shots[0].hang == 0.0 { run_shots(mut g) }
-    let x: f32 = g.shots[0].x
-    let (near, far): (f32, f32) = (g.enemies[1].y, g.enemies[2].y)
-    assert near < 30.0 && far < 60.0
-    for _ in 0..20 { run_shots(mut g) }
-    assert g.enemies[0].hp == 60.0 && g.shots[0].hang > 0.0 && g.shots[0].x == x
-    // Hardest close by, and nobody beyond its reach.
-    assert near - g.enemies[1].y > (far - g.enemies[2].y) * 1.3 && g.enemies[2].y < far
-    for _ in 0..30 { run_shots(mut g) }
-    assert g.shots.len() == 0 && g.enemies[0].hp < 60.0
+    while g.shots[0].kind is .Orb { assert g.shots[0].vx == 110.0; run_shots(mut g) }
+    // It pulled on its way: hardest close by.
+    assert 30.0 - g.enemies[1].y > (60.0 - g.enemies[2].y) * 1.3 && g.enemies[2].y < 60.0
+    assert g.shots[0].kind is .Linger && g.shots[0].x > 35.0 && close_to(length(g.shots[0].vx, g.shots[0].vy), 44.0)
+    for _ in 0..118 { run_shots(mut g) }
+    // Ticks at once and after a second: 2 damage each.
+    assert g.shots.len() == 1 && g.booms.len() == 0 && g.enemies[0].hp == 996.0
+    for _ in 0..4 { run_shots(mut g) }
+    assert g.shots.len() == 0 && g.booms.len() == 1 && g.enemies[0].hp < 992.0
+    // One that hits nobody lingers at the end of its way.
+    let far = having(2, SP_SINGULARITY, 1000.0)
+    far.shots.push(Shot { kind: .Orb, x: 0.0, y: 0.0, vx: 110.0, left: 50.0 })
+    for _ in 0..30 { run_shots(mut far) }
+    assert far.shots[0].kind is .Linger && far.booms.len() == 0
 }
 
 test "pull size, orb pull and orb delay do what they say" {
@@ -242,11 +245,21 @@ test "pull size, orb pull and orb delay do what they say" {
     let slow = singular()
     wide.stats[PULL_SIZE] = 140.0
     strong.stats[ORB_PULL] = 90.0
-    slow.stats[ORB_DELAY] = 2.0
-    for _ in 0..40 { run_shots(mut plain); run_shots(mut wide); run_shots(mut strong); run_shots(mut slow) }
-    assert wide.enemies[2].y < plain.enemies[2].y - 3.0 && strong.enemies[2].y < plain.enemies[2].y - 3.0
-    for _ in 0..60 { run_shots(mut plain); run_shots(mut slow) }
-    assert plain.shots.len() == 0 && slow.shots.len() == 1 && slow.enemies[0].hp == 60.0
+    slow.stats[ORB_DELAY] = 4.0
+    for _ in 0..20 { run_shots(mut plain); run_shots(mut wide); run_shots(mut strong); run_shots(mut slow) }
+    assert wide.enemies[2].y < plain.enemies[2].y - 2.0 && strong.enemies[2].y < plain.enemies[2].y - 1.0
+    for _ in 0..140 { run_shots(mut plain); run_shots(mut slow) }
+    assert plain.shots.len() == 0 && plain.booms.len() == 1 && slow.shots.len() == 1 && slow.booms.len() == 0
+}
+
+test "every step of tick rate helps less, but it has no end in sight" {
+    assert tick_rate(1.0) == 1.0 && close_to(tick_rate(4.0), 2.0)
+    for i in 0u64..40 {
+        let v: f32 = 1.0 + i.to_f32() * 0.3
+        let (first, second): (f32, f32) = (tick_rate(v + 0.3) - tick_rate(v), tick_rate(v + 0.6) - tick_rate(v + 0.3))
+        assert first > second && second > 0.0
+    }
+    assert shown(TICK_RATE, 4.0) == "2.00/S" && shown(TICK_DAMAGE, 2.0) == "2.00"
 }
 
 test "orbs without a singularity still pull a little, and have no cards for it" (seed: u64) {
@@ -496,79 +509,60 @@ test "deep roots add damage, speed and regen to it" {
     assert close_to(g.hp, 54.0)
 }
 
-/// A mage with chaos orbs, whose only orb hangs where it is, right at an enemy of `kind`.
-priv fn in_chaos(kind: Kind) -> Game {
-    let g = as_class(2, 90.0)
+/// A mage whose only orb lingers where it is, right at an enemy of `kind`, for a long time.
+priv fn lingering(kind: Kind) -> Game {
+    let g = having(2, SP_SINGULARITY, 90.0)
     g.enemies = []
     put_enemy(mut g, kind, 90.0, 0.0)
     g.enemies[0].hp = 1000.0
     g.enemies[0].stun = 100.0
-    g.owned[SP_CHAOS] = true
-    g.stats[ECHO_CHANCE] = 0.0
     g.cooldown = 1000.0
-    g.shots = [Shot { kind: .Chaos, x: 90.0, y: 0.0, left: 100.0, arm: CHAOS_GAP, hang: CHAOS_BOLT }]
+    g.shots = [Shot { kind: .Linger, x: 90.0, y: 0.0, left: 100.0, arm: 0.5, bolt: LINGER_BOLT }]
     g
 }
 
-test "a mage with chaos orbs casts one that goes through enemies and never explodes" {
-    let g = as_class(2, 60.0)
-    g.owned[SP_CHAOS] = true
-    g.enemies[0].hp = 1000.0
-    g.enemies[0].stun = 100.0
-    let n: u32 = 0
-    while g.shots.len() == 0 { g.tick(0); n += 1; assert n < 300 }
-    g.cooldown = 1000.0
-    assert g.shots[0].kind is .Chaos && length(g.shots[0].vx, g.shots[0].vy) < g.stat(ORB_SPEED) * 0.5
-    while g.shots.len() > 0 { g.tick(0); n += 1; assert g.booms.len() == 0 && n < 900 }
-    // It passed by and hit several times.
-    assert g.enemies[0].hp < 1000.0 - g.damage() * CHAOS_SHARE * 1.5
-}
-
-test "a chaos orb turns towards the nearest enemy, slows down in them and stays around, however fast it is" {
+test "a lingering orb turns towards the nearest enemy, slows down in them and stays around, however fast it is" {
     for speed in [44.0f32, 200.0f32] {
-        let g = in_chaos(.Brute)
+        let g = lingering(.Brute)
         put_enemy(mut g, .Slime, 90.0, 0.0 - 140.0)
         g.enemies[0].hp = 100000.0
         g.enemies[0].y = 60.0
         g.shots[0].vx = speed
         for _ in 0..180 { run_shots(mut g) }
-        let close: u32 = 0
         for _ in 0..240 {
             let (x, y): (f32, f32) = (g.shots[0].x, g.shots[0].y)
-            let inside: bool = length(x - 90.0, y - 60.0) < g.enemies[0].radius() + ORB_RADIUS - 0.1
+            let gap: f32 = length(x - g.enemies[0].x, y - g.enemies[0].y)
+            let inside: bool = gap < g.enemies[0].radius() + ORB_RADIUS - 0.1
             run_shots(mut g)
-            let moved: f32 = length(g.shots[0].x - x, g.shots[0].y - y)
-            if inside { assert moved < speed * DT * 0.6 }
-            if length(x - 90.0, y - 60.0) < 45.0 { close += 1 }
+            if inside { assert length(g.shots[0].x - x, g.shots[0].y - y) < speed * DT * 0.6 }
+            assert gap < 45.0
         }
-        assert close == 240 && close_to(length(g.shots[0].vx, g.shots[0].vy), speed)
+        assert close_to(length(g.shots[0].vx, g.shots[0].vy), speed)
     }
     // With nobody around it goes straight on.
-    let g = in_chaos(.Brute)
+    let g = lingering(.Brute)
     g.enemies = []
     g.shots[0].vx = 60.0
     for _ in 0..60 { run_shots(mut g) }
     assert g.shots[0].y == 0.0 && close_to(g.shots[0].x, 150.0)
 }
 
-test "a chaos orb hits everyone close by every 0.4 seconds for 40%, without a push" {
-    let g = in_chaos(.Brute)
+test "a tick hurts everyone in reach the same, whatever your damage, their armor and where they stand, without a push" {
+    let g = lingering(.Beetle)
+    put_enemy(mut g, .Brute, 90.0, 38.0)
     put_enemy(mut g, .Slime, 300.0, 0.0)
-    let shot: Shot = g.shots[0]
-    for _ in 0..122 { run_shots(mut g) }
-    assert close_to(1000.0 - g.enemies[0].hp, 5.0 * g.damage() * CHAOS_SHARE)
-    assert g.enemies[0].kx == 0.0 && g.enemies[1].hp == 20.0 && g.shots[0].x == shot.x
+    g.stats[DAMAGE] = 500.0
+    g.stats[CRIT_CHANCE] = 1.0
+    g.stats[TICK_DAMAGE] = 3.0
+    g.stats[TICK_RATE] = 4.0
+    // At 0.5, 1, 1.5 and 2 seconds.
+    for _ in 0..130 { run_shots(mut g) }
+    assert g.enemies[0].hp == 988.0 && g.enemies[1].hp == 48.0 && g.enemies[2].hp == 20.0
+    assert g.enemies[0].kx == 0.0 && g.enemies[1].ky == 0.0
 }
 
-test "armor counts against a pulse as against one whole hit" {
-    let g = in_chaos(.Beetle)
-    g.stats[DAMAGE] = 20.0
-    for _ in 0..26 { run_shots(mut g) }
-    assert close_to(1000.0 - g.enemies[0].hp, (20.0 - 10.0) * CHAOS_SHARE)
-}
-
-test "with lightning, chaos orbs strike by themselves" {
-    let g = in_chaos(.Brute)
+test "with lightning, lingering orbs strike by themselves" {
+    let g = lingering(.Brute)
     g.owned[SP_LIGHTNING] = true
     g.stats[ZAP_CHANCE] = 0.0
     g.stats[BURST_SIZE] = 1.0
@@ -577,38 +571,9 @@ test "with lightning, chaos orbs strike by themselves" {
     assert g.bolts.len() == 2 && g.enemies[0].hp < 1000.0 && g.bolts[0].x0 == 90.0
 }
 
-test "a chaos orb hurts less at the edge of its reach" {
-    let g = in_chaos(.Brute)
-    put_enemy(mut g, .Brute, 90.0, 45.0)
-    g.enemies[1].hp = 1000.0
-    for _ in 0..26 { run_shots(mut g) }
-    let (near, far): (f32, f32) = (1000.0 - g.enemies[0].hp, 1000.0 - g.enemies[1].hp)
-    assert far > 0.0 && far < near * 0.6
-}
-
-test "with a singularity, a chaos orb pulls from farther away, stops at the end and explodes" {
-    let g = in_chaos(.Brute)
-    let alone = in_chaos(.Brute)
-    grant(mut g, SP_SINGULARITY)
-    g.stats[ORB_PULL] = 60.0
-    for k in 0..2 { if k == 0 { put_enemy(mut g, .Slime, 90.0, 60.0) } else { put_enemy(mut alone, .Slime, 90.0, 60.0) } }
-    g.shots[0].vx = 20.0
-    g.shots[0].left = 0.5
-    for _ in 0..30 { run_shots(mut g); run_shots(mut alone) }
-    assert g.enemies[1].y < 50.0 && alone.enemies[1].y == 60.0
-    for _ in 0..3 { run_shots(mut g) }
-    let (x, hp): (f32, f32) = (g.shots[0].x, g.enemies[0].hp)
-    for _ in 0..30 { run_shots(mut g) }
-    // It goes on hurting while it stands still.
-    assert g.shots.len() == 1 && g.shots[0].x == x && g.enemies[0].hp < hp && g.booms.len() == 0
-    for _ in 0..8 { run_shots(mut g) }
-    assert g.shots.len() == 0 && g.booms.len() == 1
-}
-
-test "with a cluster too, a chaos orb explodes into small orbs that don't pull or stop" {
+test "a lingering orb explodes into small ones with a cluster, which don't linger, and into echoes" {
     for rounds in [1.0f32, 2.0f32] {
-        let g = in_chaos(.Brute)
-        grant(mut g, SP_SINGULARITY)
+        let g = lingering(.Brute)
         grant(mut g, SP_CLUSTER)
         g.stats[CLUSTER_ROUNDS] = rounds
         g.stats[CLUSTER_ORBS] = 3.0
@@ -621,26 +586,15 @@ test "with a cluster too, a chaos orb explodes into small orbs that don't pull o
         for _ in 0..120 {
             run_shots(mut g)
             most = std.num.max(most, g.shots.len())
-            for s in g.shots { assert s.hang == 0.0 }
+            for s in g.shots { assert s.kind is .Orb }
         }
         assert g.shots.len() == 0 && most == (if rounds == 1.0 { 3 } else { 9 })
     }
-}
-
-test "chaos orbs and cluster only go together with a singularity" {
-    let g = as_class(2, 90.0)
-    g.wave = 20
-    assert g.may_get(SP_CHAOS) && g.may_get(SP_CLUSTER) && g.may_get(SP_SINGULARITY)
-    g.owned[SP_CHAOS] = true
-    assert !g.may_get(SP_CLUSTER) && g.may_get(SP_SINGULARITY) && g.may_get(SP_ORBIT)
-    g.owned = [false; 31]
-    g.owned[SP_CLUSTER] = true
-    assert !g.may_get(SP_CHAOS) && g.may_get(SP_SINGULARITY)
-    g.owned[SP_SINGULARITY] = true
-    assert g.may_get(SP_CHAOS)
-    g.owned[SP_CLUSTER] = false
-    g.owned[SP_CHAOS] = true
-    assert g.may_get(SP_CLUSTER)
+    let g = lingering(.Brute)
+    g.stats[ECHO_CHANCE] = 2.0
+    g.shots[0].left = 0.01
+    run_shots(mut g)
+    assert g.shots.len() == 2 && g.shots[0].kind is .Echo
 }
 
 test "lightning starts at the arrow, knife or explosion that hit, but at the hero for a sword" {

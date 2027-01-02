@@ -94,7 +94,9 @@ pub const PUSH_WAIT: u64 = 84
 pub const PUSH_STUN: u64 = 85
 pub const PULL_SIZE: u64 = 86
 pub const ORB_DELAY: u64 = 87
-pub const STAT_COUNT: u64 = 88
+pub const TICK_DAMAGE: u64 = 88
+pub const TICK_RATE: u64 = 89
+pub const STAT_COUNT: u64 = 90
 
 /// What a stat belongs to, or damage came from: the body everyone has, a boss's power, an ability, or a class's weapon.
 @derive(Copy, Eq, Show)
@@ -120,6 +122,8 @@ pub enum Step {
 pub enum Unit { Plain, Count, PerSecond, Percent, Degrees, Seconds
     /// Bites per second, after `bite_rate`.
     Bites
+    /// Ticks per second, after `tick_rate`.
+    Ticks
 }
 
 pub struct Stat {
@@ -144,7 +148,7 @@ pub struct Stat {
     pub hi: f32
 }
 
-pub const STATS: [Stat; 88] = [
+pub const STATS: [Stat; 90] = [
     Stat { name: "DAMAGE", about: "HOW HARD EACH HIT LANDS", base: 10.0, step: 0.2, how: .Grow, lo: 1.0, hi: 999.0 },
     Stat { name: "ATTACK SPEED", brief: "ATK SPEED", about: "ATTACKS PER SECOND", base: 2.0, step: 0.12, how: .Grow, unit: .PerSecond, lo: 0.3, hi: 400.0 },
     Stat { name: "ATTACK RANGE", brief: "ATK RANGE", about: "HOW FAR AWAY YOU CAN HIT", base: 37.0, step: 0.12, lo: 15.0, hi: 260.0 },
@@ -232,7 +236,9 @@ pub const STATS: [Stat; 88] = [
     Stat { name: "PUSH WAIT", about: "TIME BETWEEN TWO PUSHES OF YOUR FIELD", base: 3.0, step: 0.14, unit: .Seconds, needs: SP_PUSH, lower_is_better: true, lo: 0.8, hi: 20.0 },
     Stat { name: "PUSH STUN", about: "CHANCE THAT A PUSH STUNS", base: 0.25, step: 0.1, how: .Plus, unit: .Percent, needs: SP_PUSH, lo: 0.0, hi: 1.0 },
     Stat { name: "PULL SIZE", about: "HOW FAR AWAY YOUR ORBS PULL", base: 70.0, step: 0.1, source: .Staff, needs: SP_SINGULARITY, lo: 10.0, hi: 600.0 },
-    Stat { name: "ORB DELAY", about: "HOW LONG AN ORB STOPS AND PULLS BEFORE IT EXPLODES", base: 0.6, step: 0.2, unit: .Seconds, source: .Staff, needs: SP_SINGULARITY, taste: true, lo: 0.1, hi: 60.0 },
+    Stat { name: "ORB DELAY", about: "HOW LONG AN ORB LINGERS BEFORE IT EXPLODES", base: 2.0, step: 0.2, unit: .Seconds, source: .Staff, needs: SP_SINGULARITY, taste: true, lo: 0.1, hi: 60.0 },
+    Stat { name: "TICK DAMAGE", brief: "TICK DMG", about: "DAMAGE OF EVERY TICK OF A LINGERING ORB. IGNORES ARMOR", base: 2.0, step: 0.5, how: .Grow, source: .Staff, needs: SP_SINGULARITY, lo: 1.0, hi: 999.0 },
+    Stat { name: "TICK RATE", about: "HOW OFTEN A LINGERING ORB HURTS. EACH STEP HELPS A LITTLE LESS", base: 1.0, step: 0.3, how: .Plus, unit: .Ticks, source: .Staff, needs: SP_SINGULARITY, lo: 0.2, hi: 900.0 },
 ]
 
 @derive(Copy, Eq, Show)
@@ -327,6 +333,9 @@ pub fn whole(v: f32) -> u32 { std.f32.floor(v + 0.5).to_u32() }
 /// that every step helps less, and it never reaches two.
 pub fn bite_rate(v: f32) -> f32 { if v <= 1.0 { v } else { 2.0 - 1.0 / v } }
 
+/// Ticks per second for the tick rate stat. Every step helps less: for twice as many ticks you need four times as much.
+pub fn tick_rate(v: f32) -> f32 { std.f32.sqrt(v) }
+
 priv fn percent(v: f32) -> str {
     let tenths: u64 = std.f32.round(v * 1000.0).to_u64()
     if tenths % 10 == 0 || tenths >= 1000 { "${tenths / 10}%" } else { "${tenths / 10}.${tenths % 10}%" }
@@ -340,6 +349,7 @@ pub fn shown(ix: u64, v: f32) -> str {
         .Degrees => "${std.f32.round(v).to_u64()}"
         .PerSecond => "${number(v)}/S"
         .Bites => "${number(bite_rate(v))}/S"
+        .Ticks => "${number(tick_rate(v))}/S"
         .Seconds => "${number(v)}S"
         .Percent => percent(v)
     }
@@ -352,6 +362,7 @@ pub fn Offer.change(o: Offer) -> str {
     }
     // For these the step says little; what counts is how much more often it bites.
     let by: f32 = if STATS[o.stat].unit is .Bites { bite_rate(o.to) / bite_rate(o.from) - 1.0 }
+        else if STATS[o.stat].unit is .Ticks { tick_rate(o.to) / tick_rate(o.from) - 1.0 }
         else if STATS[o.stat].how is .Plus { o.to - o.from } else { o.to / o.from - 1.0 }
     if by >= 0.0 { "+${percent(tidy(by))}" } else { "-${percent(tidy(0.0 - by))}" }
 }

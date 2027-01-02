@@ -2,7 +2,7 @@
 /// choice. The page turns it on, see `web/template.html`.
 namespace meadow
 
-/// The special called `name`. Case doesn't matter, nor does anything but letters, so "chaos-orbs" will do.
+/// The special called `name`. Case doesn't matter, nor does anything but letters, so "force-field" will do.
 pub fn special_named(name: [u8]) -> Option<u64> {
     let want: Vec<u8> = letters(name)
     for i in 0..SPECIAL_COUNT { if letters(SPECIALS[i].name) == want { return .Some(i) } }
@@ -23,18 +23,16 @@ pub fn start_with(mut g: Game, i: u64) {
     for k in 0..CLASSES.len() { if g.phase is .Class && CLASSES[k] == SPECIALS[i].class { g.cursor = k } }
 }
 
-/// Special `i` and what it builds on, unless your class or another special rules it out.
+/// Special `i` and what it builds on, unless it is for another class.
 priv fn give(mut g: Game, i: u64) {
     if g.owned[i] || (!(SPECIALS[i].class is .Always) && SPECIALS[i].class != g.weapon) { return }
-    if g.clashes(i) { return }
     for base in [SPECIALS[i].needs, SPECIALS[i].also] { if base != NONE { give(mut g, base) } }
     grant(mut g, i)
 }
 
 /// Called when a run begins. For a later start you first choose what you would have had by then.
 pub fn head_start(mut g: Game) {
-    // Twice, as a later one may allow an earlier one.
-    for _ in 0..2 { for i in g.start_specials.clone() { give(mut g, i) } }
+    for i in g.start_specials.clone() { give(mut g, i) }
     if g.start_wave < 2 { return }
     g.wave = g.start_wave - 1
     // The king has been here.

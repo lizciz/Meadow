@@ -28,16 +28,14 @@ pub const ORB_RADIUS: f32 = 5.0
 pub const FAINT_PULL: f32 = 25.0
 /// Half the width of a blade wave.
 pub const WAVE_HALF: f32 = 24.0
-/// Chaos orbs: how long they last at the mage's first range, how fast they are compared to others, seconds between
-/// pulses, and the share of a hit each pulse does.
-pub const CHAOS_TIME: f32 = 3.5
-pub const CHAOS_PACE: f32 = 0.4
-pub const CHAOS_GAP: f32 = 0.4
-pub const CHAOS_SHARE: f32 = 0.4
-pub const CHAOS_BOLT: f32 = 0.8
-/// The tightest circle they can turn in, and how fast they still are while touching someone.
-pub const CHAOS_CURVE: f32 = 14.0
-pub const CHAOS_LINGER: f32 = 0.5
+/// Orbs of a singularity, which linger: how fast they are compared to when they fly, seconds between bolts of
+/// lightning, the share of a hit's chances every tick has, the tightest circle they can turn in, and how much slower
+/// they go while touching someone.
+pub const LINGER_PACE: f32 = 0.4
+pub const LINGER_BOLT: f32 = 0.8
+pub const LINGER_ODDS: f32 = 0.25
+pub const LINGER_CURVE: f32 = 14.0
+pub const LINGER_TOUCH: f32 = 0.5
 priv const KNIFE_SPEED: f32 = 330.0
 
 /// What stat `ix` starts at for a class. The table in `stats.blood` holds the knight's numbers.
@@ -66,8 +64,8 @@ pub fn choose_class(mut g: Game, i: u64) {
 
 @derive(Copy, Eq, Show)
 pub enum ShotKind { Arrow, Orb, Knife
-    /// An orb that drifts and hurts everyone close by instead of exploding.
-    Chaos
+    /// An orb of a singularity that has hit: it stays among enemies for a while before it explodes.
+    Linger
     /// The blade wave of a knight.
     Wave
     /// An explosion that is still to come.
@@ -81,17 +79,17 @@ pub struct Shot {
     pub y: f32
     pub vx: f32 = 0.0
     pub vy: f32 = 0.0
-    /// Distance it can still fly; for an echo or a chaos orb, seconds left.
+    /// Distance it can still fly; for an echo or a lingering orb, seconds left.
     pub left: f32
     /// Share of your damage it does.
     pub power: f32 = 1.0
     /// Size of its explosion, compared to other orbs.
     pub size: f32 = 1.0
-    /// How many explosions it came out of (1 for a chaos orb that has stopped), seconds until it can touch anyone, and seconds left of hanging still. For a
-    /// chaos orb the last two are the seconds until its next pulse and its next bolt.
+    /// How many explosions it came out of, and seconds until it can touch anyone; for a lingering orb, until its next tick.
     pub round: u32 = 0
     pub arm: f32 = 0.0
-    pub hang: f32 = 0.0
+    /// Seconds until the next bolt of a lingering orb.
+    pub bolt: f32 = 0.0
     /// Enemies an arrow can still fly through, and whether it can split.
     pub pierce: u32 = 0
     pub splits: bool = false
@@ -425,12 +423,6 @@ priv fn shoot(mut g: Game, range: f32) {
 
 priv fn cast(mut g: Game, range: f32) {
     g.say(CAST)
-    if g.has(SP_CHAOS) {
-        let time: f32 = CHAOS_TIME * g.stat(RANGE) / start_value(.Staff, RANGE)
-        let orb = Shot { kind: .Chaos, x: g.x + g.aim_x * 8.0, y: g.y + g.aim_y * 8.0, left: time, size: 0.4, arm: 0.2, hang: CHAOS_BOLT }
-        fan(mut g, orb, whole(g.stat(ORB_COUNT)), g.stat(ORB_SPEED) * CHAOS_PACE, 0.45)
-        return
-    }
     let orb = Shot { kind: .Orb, x: g.x + g.aim_x * 8.0, y: g.y + g.aim_y * 8.0, left: range * 1.15 }
     fan(mut g, orb, whole(g.stat(ORB_COUNT)), g.stat(ORB_SPEED), 0.32)
 }
@@ -444,7 +436,7 @@ pub fn run_shots(mut g: Game) {
             .Arrow | .Knife => fly_arrow(mut g, mut s)
             .Wave => fly_wave(mut g, mut s)
             .Orb => fly_orb(mut g, mut s)
-            .Chaos => drift(mut g, mut s)
+            .Linger => linger(mut g, mut s)
             .Echo => {
                 s.left -= DT
                 if s.left <= 0.0 { explode(mut g, s) }
@@ -563,19 +555,14 @@ priv fn pull_in(mut g: Game, x: f32, y: f32, near: f32) {
 }
 
 /// Moves an orb one tick. It drags enemies along and explodes on the first one it touches, or at the
-/// end of its way. A singularity stops there first and goes on pulling. Returns whether it is spent.
+/// end of its way. With a singularity it starts to linger there instead. Returns whether it is spent.
 priv fn fly_orb(mut g: Game, mut s: Shot) -> bool {
     let speed: f32 = length(s.vx, s.vy)
     let steps: u32 = std.num.max(1, std.f32.ceil(speed * DT / 6.0).to_u32())
     let part: f32 = DT / steps.to_f32()
-    let hanging: bool = s.hang > 0.0
     if s.round == 0 { pull_in(mut g, s.x, s.y, 20.0 + g.stat(BURST_SIZE)) }
-    if hanging {
-        s.hang -= DT
-        if s.hang > 0.0 { return false }
-    }
     s.arm -= DT
-    let touched: bool = hanging
+    let touched: bool = false
     for _ in 0..steps {
         if touched { break }
         s.x += s.vx * part
@@ -586,16 +573,26 @@ priv fn fly_orb(mut g: Game, mut s: Shot) -> bool {
     }
     s.left -= speed * DT
     if !touched && s.left > 0.0 { return false }
-    if g.has(SP_SINGULARITY) && !hanging && s.round == 0 {
-        s.hang = g.stat(ORB_DELAY)
-        s.vx = 0.0
-        s.vy = 0.0
+    if g.has(SP_SINGULARITY) && s.round == 0 {
+        s.kind = .Linger
+        s.left = g.stat(ORB_DELAY)
+        s.vx *= LINGER_PACE
+        s.vy *= LINGER_PACE
+        // It hurts right away.
+        s.arm = 0.0
+        s.bolt = LINGER_BOLT
         return false
     }
+    go_off(mut g, s)
+    true
+}
+
+/// An orb explodes, with all that may follow: small orbs and echoes.
+priv fn go_off(mut g: Game, s: Shot) {
     explode(mut g, s)
     if g.has(SP_CLUSTER) && s.round < whole(g.stat(CLUSTER_ROUNDS)) { scatter(mut g, s) }
     // The small ones have no echo.
-    if s.round > 0 { return true }
+    if s.round > 0 { return }
     // Past 100%, one echo is certain and another may follow.
     let chance: f32 = g.stat(ECHO_CHANCE)
     let wait: f32 = ECHO_GAP
@@ -606,10 +603,9 @@ priv fn fly_orb(mut g: Game, mut s: Shot) -> bool {
         }
         chance -= 1.0
     }
-    true
 }
 
-/// Steers a chaos orb towards the nearest enemy and moves it one tick, slower while it goes through someone. Having
+/// Steers a lingering orb towards the nearest enemy and moves it one tick, slower while it goes through someone. Having
 /// passed them it turns back. A faster orb turns faster too, or it would only miss by more.
 priv fn seek(g: Game, mut s: Shot) {
     let speed: f32 = length(s.vx, s.vy)
@@ -623,10 +619,10 @@ priv fn seek(g: Game, mut s: Shot) {
         let dx: f32 = e.x - s.x
         let dy: f32 = e.y - s.y
         let d: f32 = length(dx, dy)
-        if d < e.radius() + ORB_RADIUS { pace = CHAOS_LINGER }
+        if d < e.radius() + ORB_RADIUS { pace = LINGER_TOUCH }
         if d < best { best = d; off = turn_between(heading, std.f32.atan2(dy, dx)) }
     }
-    let most: f32 = speed * pace * DT / CHAOS_CURVE
+    let most: f32 = speed * pace * DT / LINGER_CURVE
     let a: f32 = heading + std.f32.clamp(off, 0.0 - most, most)
     s.vx = std.f32.cos(a) * speed
     s.vy = std.f32.sin(a) * speed
@@ -634,70 +630,31 @@ priv fn seek(g: Game, mut s: Shot) {
     s.y += s.vy * pace * DT
 }
 
-/// Moves a chaos orb one tick. It grows, seeks enemies, goes through them and hurts all in reach again and again. With a singularity
-/// it pulls them along, and in the end it stops, goes on for the orb delay and explodes, with a cluster into small orbs.
-priv fn drift(mut g: Game, mut s: Shot) -> bool {
+/// Moves a lingering orb one tick. It seeks enemies, pulls them in and hurts all in reach of its explosion again and
+/// again: always the same, whatever their armor, and without a push, or it would shove everyone out of its own reach.
+/// When its time is up it explodes. Returns whether it is spent.
+priv fn linger(mut g: Game, mut s: Shot) -> bool {
     seek(g, mut s)
-    s.size = std.f32.min(1.0, s.size + DT * 1.2)
-    let reach: f32 = g.stat(BURST_SIZE) * s.size
-    let pulse: bool = s.arm <= DT
-    s.arm = if pulse { CHAOS_GAP } else { s.arm - DT }
-    if pulse { g.say(PULSE) }
-    let singular: bool = g.has(SP_SINGULARITY)
-    if singular { pull_in(mut g, s.x, s.y, 0.0) }
-    for i in 0..g.enemies.len() {
-        let e: Enemy = g.enemies[i]
-        let dx: f32 = s.x - e.x
-        let dy: f32 = s.y - e.y
-        let d: f32 = length(dx, dy)
-        let gap: f32 = std.f32.max(0.0, d - e.radius() - ORB_RADIUS)
-        if !g.can_hit(e) || gap > reach { continue }
-        if d > 1.0 && !singular {
-            let step: f32 = std.f32.min(d, FAINT_PULL * e.give() * DT)
-            g.enemies[i].x += dx / d * step
-            g.enemies[i].y += dy / d * step
+    pull_in(mut g, s.x, s.y, 0.0)
+    s.arm -= DT
+    if s.arm <= 0.0 {
+        s.arm += 1.0 / tick_rate(g.stat(TICK_RATE))
+        g.say(PULSE)
+        for i in 0..g.enemies.len() {
+            let e: Enemy = g.enemies[i]
+            if !g.can_hit(e) || length(e.x - s.x, e.y - s.y) - e.radius() - ORB_RADIUS > g.stat(BURST_SIZE) { continue }
+            lose_health(mut g, i, g.stat(TICK_DAMAGE), g.stat(TICK_DAMAGE), false, .Always)
+            afflict_from(mut g, i, LINGER_ODDS, s.x, s.y)
         }
-        if pulse { pulse_hit(mut g, i, s.x, s.y, g.damage() * s.power * (1.0 + (g.stat(EDGE_POWER) - 1.0) * gap / reach)) }
     }
     if g.has(SP_LIGHTNING) {
-        s.hang -= DT
-        if s.hang <= 0.0 { s.hang += CHAOS_BOLT; strike_from(mut g, s.x, s.y) }
+        s.bolt -= DT
+        if s.bolt <= 0.0 { s.bolt += LINGER_BOLT; strike_from(mut g, s.x, s.y) }
     }
     s.left -= DT
     if s.left > 0.0 { return false }
-    if singular && s.round == 0 {
-        s.round = 1
-        s.vx = 0.0
-        s.vy = 0.0
-        s.left = g.stat(ORB_DELAY)
-        return false
-    }
-    if singular {
-        explode(mut g, s)
-        // Its round only says that it has stopped: the small ones are the first.
-        s.round = 0
-        if g.has(SP_CLUSTER) { scatter(mut g, s) }
-    }
+    go_off(mut g, s)
     true
-}
-
-/// One pulse on enemy `i` from an orb at (`x`, `y`). Armor counts as against one whole hit, of which the pulse is a share: taken off every small
-/// pulse it would stop nearly all. No push, or it would shove everyone out of its own reach.
-priv fn pulse_hit(mut g: Game, i: u64, x: f32, y: f32, base: f32) {
-    let hits: u32 = 1
-    let chance: f32 = g.stat(ECHO_CHANCE)
-    while chance > 0.0 {
-        if roll(mut g) < chance { hits += 1 }
-        chance -= 1.0
-    }
-    let armor: f32 = g.armor_of(g.enemies[i])
-    jolt(mut g, i)
-    for _ in 0..hits {
-        let (damage, crit) = roll_crit(mut g, base, false)
-        if crit { g.say(CRIT) }
-        lose_health(mut g, i, past_armor(damage, armor) * CHAOS_SHARE, damage * CHAOS_SHARE, crit, .Always)
-        afflict_from(mut g, i, CHAOS_SHARE, x, y)
-    }
 }
 
 /// Cluster: small orbs fly out of an explosion in all directions.
